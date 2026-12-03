@@ -1,7 +1,8 @@
 {
   "name": "contentskills",
+  "displayName": "ContentSkills",
   "version": "1.0.0",
-  "description": "ContentSkills by Blotato: make and publish content with a coding agent. Short vertical videos (faceless narrated videos and talking-head edits, rendered locally) plus writing skills: brand brief, post writer, grader, hooks, repurpose and scheduling.",
+  "description": "ContentSkills by Blotato: write and edit social posts in your brand's voice with Claude. Build a brand brief, write posts and hooks, score drafts, repurpose posts for other platforms, and set up your content schedule.",
   "author": {
     "name": "Blotato",
     "url": "https://www.blotato.com"
@@ -10,12 +11,12 @@
   "repository": "https://github.com/blotato/contentskills",
   "license": "MIT",
   "keywords": [
-    "video",
-    "video-editing",
-    "reels",
-    "tiktok",
-    "shorts",
-    "captions",
-    "content"
+    "writing",
+    "social-media",
+    "linkedin",
+    "copywriting",
+    "hooks",
+    "content",
+    "scheduling"
   ]
 }

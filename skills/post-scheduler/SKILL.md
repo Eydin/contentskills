@@ -2,14 +2,14 @@
 name: post-scheduler
 description: Schedule a finished social post to one or more platforms via the Blotato API. Handles single-platform and multi-platform scheduling, fetches connected accounts, applies a final pre-publish check, and returns scheduled time + post IDs. Triggers on "schedule this," "post this to [platform]," or as the final step in content-coach and post-writer flows. Falls back to saving the post as a copy-paste file if Blotato isn't configured.
 argument-hint: "[post text or path] [platform(s)] [optional time]"
-allowed-tools: Read, Write, Edit, Glob, AskUserQuestion, mcp__blotato__blotato_list_accounts, mcp__blotato__blotato_create_post, mcp__blotato__blotato_get_post_status
+allowed-tools: Read, Glob
 ---
 
 # Post Scheduler
 
 You take an approved post and ship it via Blotato. You do NOT write or revise the post — that's `post-writer`'s job. By the time a post reaches you, it's been graded and approved.
 
-If Blotato isn't set up (no API key, no connected account), you fall back gracefully: save the post to a file the user can paste manually. Don't fail the flow.
+If Blotato isn't set up (connector not connected, no connected account), you fall back gracefully: save the post to a file the user can paste manually. Don't fail the flow.
 
 ## When to Activate
 
@@ -57,7 +57,7 @@ Wait for explicit user response. Don't auto-fix without permission.
 ### Step 3: Fetch connected accounts
 
 ```
-mcp__blotato__blotato_list_accounts()
+blotato_list_accounts()
 ```
 
 Group results by platform. If a requested platform has multiple accounts, ask which to use.
@@ -72,12 +72,26 @@ No [platform] account is connected to Blotato. To connect:
 For now, I can save the post to a file so you can paste it manually. Want that?
 ```
 
+**Confirm before anything goes out.** Show the user exactly what will be sent and wait for a clear yes:
+
+```
+Ready to schedule:
+- Account(s): [platform] @[username], ...
+- Time: [next free slot / the time they gave, with time zone / now]
+- Media: [URLs, or none]
+- Post: [the exact text, per platform if it differs]
+
+Schedule it? (yes / edit / cancel)
+```
+
+Call `blotato_create_post` only after they say yes. If they already approved these exact accounts, text and time earlier in this conversation, don't ask again.
+
 ### Step 4: Schedule
 
 For **single platform**, call Blotato directly:
 
 ```
-mcp__blotato__blotato_create_post({
+blotato_create_post({
   accountId: "<account_id>",
   platform: "<platform>",
   text: "<post text>",
@@ -113,7 +127,7 @@ For partial failures (3 of 5 succeed), report success and failure separately. Do
 
 ### Step 6: Fallback (no Blotato)
 
-If `mcp__blotato__blotato_list_accounts` errors out (not signed in, MCP server not configured, or no connected accounts):
+If `blotato_list_accounts` errors out (not signed in, connector not connected, or no connected accounts):
 
 ```
 Blotato isn't connected. I'll save your post so you can copy-paste it manually.
@@ -175,33 +189,14 @@ You don't have to connect every platform on day one. Start with 1-2.
 
 ### Part 3: Connect Blotato to Claude (5 minutes)
 
-The Blotato MCP server is what lets Claude talk to Blotato. It runs remotely — no install, no config files. You connect it once.
+Blotato's connector is what lets Claude talk to Blotato. It's in Claude's connector directory and runs remotely — no install, no config files. You connect it once.
 
-**Prerequisite**: MCP access needs a paid Blotato plan and at least one connected social account (Part 2).
+**Prerequisite**: The connector needs a paid Blotato plan and at least one connected social account (Part 2).
 
-**For Claude.ai Web, Claude Desktop, or Claude Cowork (OAuth — easiest):**
-1. In the left sidebar, click **Customize** > **Connectors**.
-2. Click the **+** button > **Add custom connector**.
-3. Name: `Blotato`
-4. URL: `https://mcp.blotato.com/mcp`
-5. Click **Connect** and approve access.
+1. Open Blotato in Claude's connector directory: **https://claude.ai/directory/blotato** (or go to **Customize** > **Connectors** and search for Blotato).
+2. Click **Connect** and approve access. You must be logged into your Blotato account in the same browser to finish the approval.
 
-You must be logged into your Blotato account in the same browser to finish the OAuth approval.
-
-**For Claude Code (Terminal):**
-1. Start a Claude Code session.
-2. Paste this command:
-   ```bash
-   claude mcp add --transport http Blotato https://mcp.blotato.com/mcp
-   ```
-3. Run `/mcp`, select `Blotato > Authenticate`, and approve access.
-4. Restart Claude Code.
-
-**For Cursor, Antigravity, Codex, and other API-key clients:**
-1. Grab your API key from [Settings > API](https://my.blotato.com/settings/api).
-2. Follow the "Other MCP Clients" steps in the setup guide (link below).
-
-Full setup guide with screenshots and troubleshooting: **https://help.blotato.com/api/mcp/setup**
+In Claude Code, signed in with the same Claude account, the connector shows up on its own.
 
 ### Part 4: Authorize on first use (1 minute)
 

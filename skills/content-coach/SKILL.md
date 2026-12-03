@@ -1,7 +1,7 @@
 ---
 name: content-coach
 description: Guides a beginner marketer end-to-end from "I don't know what to post" to a scheduled social post. Auto-runs brand-brief, idea brainstorm, post-writer, and post-grader in one conversation. Triggers on broad asks like "help me post something," "I want to start posting," "write me a post but I don't know what about," or any vague content request.
-allowed-tools: Read, Write, Edit, Glob, AskUserQuestion, Task
+allowed-tools: Read, Glob
 ---
 
 # Content Coach
@@ -13,6 +13,7 @@ This skill is the **front door** for beginners. They shouldn't need to know the 
 ## When to Activate
 
 Activate when the user shows up vague:
+
 - "Help me post something"
 - "I want to start posting on social"
 - "I don't know what to post"
@@ -30,7 +31,7 @@ Look for `brand-brief.md` in the current directory.
 - **If found**: Read it. Skim what's there. Skip to Step 3.
 - **If missing**: Run Step 2 first.
 
-### Step 2: Capture business context (silently invoke `brand-brief`)
+### Step 2: Capture business context (invoke `brand-brief`)
 
 Don't announce "I'm running the brand-brief skill." Just start asking. Walk through the 5 questions from the `brand-brief` skill conversationally:
 
@@ -65,6 +66,7 @@ Show the 5 as a numbered list. Each idea: 1 sentence describing it + 1 sentence 
 Once they pick an idea, ask: "Which platform are we writing for? (Instagram, Facebook, Twitter/X, LinkedIn, TikTok, Threads)"
 
 **If they don't know which to pick**, recommend based on what their customer (from `brand-brief.md`) is most likely on:
+
 - B2C, visual product, women 25-55 → Instagram
 - B2C, broad audience, family/community → Facebook
 - B2B, professionals, services → LinkedIn

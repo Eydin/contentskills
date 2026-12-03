@@ -2,7 +2,7 @@
 name: repurpose
 description: Turns one long-form input (blog post, newsletter, YouTube transcript, or script) into 3 platform-native LinkedIn posts, 5 X/Twitter threads, and 2 short-form video scripts for Reels/TikTok. Extracts the core themes first, opens every output with a tested hook from the viral-hooks library, sizes each to its platform, and runs post-grader before returning. Triggers on "repurpose this," "turn this into posts," "break this into content," or any paste of long content with a request for multiple posts.
 argument-hint: "[paste long-form content] [optional: platforms to prioritize]"
-allowed-tools: Read, Write, Edit, Glob, AskUserQuestion
+allowed-tools: Read, Glob
 ---
 
 # Repurpose
@@ -18,13 +18,13 @@ This skill solves the two hardest parts of content distribution at once: turning
 - "Give me a week of posts from this"
 - The user pastes a long block of content and asks for posts.
 
-If the input is short (a single idea, under a paragraph), this is the wrong skill — hand off to [post-writer](post-writer.md) instead.
+If the input is short (a single idea, under a paragraph), this is the wrong skill — hand off to [post-writer](../post-writer/SKILL.md) instead.
 
 ## Workflow
 
 ### Step 1: Load context
 
-1. Look for `brand-brief.md` in the current directory. If it exists, read it — use the voice, audience, CTA, and **Strong Opinion / Wedge** to shape every output. If it's missing, do not block. Repurpose works without a brief. Mention once that running [brand-brief](brand-brief.md) first sharpens the voice, then continue.
+1. Look for `brand-brief.md` in the current directory. If it exists, read it — use the voice, audience, CTA, and **Strong Opinion / Wedge** to shape every output. If it's missing, do not block. Repurpose works without a brief. Mention once that running [brand-brief](../brand-brief/SKILL.md) first sharpens the voice, then continue.
 2. Confirm the source type (blog, newsletter, transcript, script). Transcripts and raw scripts have filler and verbal tics — plan to cut them.
 
 ### Step 2: Extract the core themes
@@ -49,7 +49,7 @@ Reuse a strong theme across formats only when the angle changes. Do not publish 
 
 ### Step 4: Open every output with a hook
 
-For the top of every post, thread, and script, invoke the [viral-hooks](viral-hooks.md) skill. Pass it the theme and the platform. It returns a tested hook pattern filled with specifics from the content. Never open with a generic AI intro.
+For the top of every post, thread, and script, invoke the [viral-hooks](../viral-hooks/SKILL.md) skill. Pass it the theme and the platform. It returns a tested hook pattern filled with specifics from the content. Never open with a generic AI intro.
 
 - Match the hook category to the theme: a result or number → The Receipt, a strong opinion → Contrarian, a mistake → Negative Frame.
 - Vary the category across the batch. A feed of 10 posts that all open the same way reads as formulaic.
@@ -89,7 +89,7 @@ Every output follows these:
 
 ### Step 7: Grade and improve
 
-Run [post-grader](post-grader.md) on each output. The grader weights hook strength at 50%. Apply its fixes. Do not return any post scoring below 8/10 — loop on the hook until it clears.
+Run [post-grader](../post-grader/SKILL.md) on each output. The grader weights hook strength at 50%. Apply its fixes. Do not return any post scoring below 8/10 — loop on the hook until it clears.
 
 ### Step 8: Return the batch
 
@@ -114,7 +114,7 @@ BODY: ...
 CTA: ...
 ```
 
-After the batch, ask: "Want me to schedule any of these? I can hand them to post-scheduler." If they say yes, pass the chosen posts to [post-scheduler](post-scheduler.md).
+After the batch, ask: "Want me to schedule any of these? I can hand them to post-scheduler." If they say yes, pass the chosen posts to [post-scheduler](../post-scheduler/SKILL.md).
 
 ## What NOT to Do
 

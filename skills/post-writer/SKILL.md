@@ -2,7 +2,7 @@
 name: post-writer
 description: Write a complete social media post (hook + body + CTA) from a topic or idea, sized for the target platform. Reads brand-brief.md for voice and audience context, applies proven hook patterns, and auto-runs post-grader as a final quality pass before returning the post. Triggers on "write me a post about X," "draft a [platform] post," or any specific writing request with a topic.
 argument-hint: "[topic or idea] [platform]"
-allowed-tools: Read, Write, Edit, Glob, AskUserQuestion
+allowed-tools: Read, Glob
 ---
 
 # Post Writer
