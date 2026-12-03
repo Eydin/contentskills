@@ -120,9 +120,9 @@ async function board() {
   // ----- which voice the preview uses, in plain words
   const want = voiceProvider(storyboard, voice, settings), have = voice?.provider;
   const unvoiced = want === 'recorded' && !storyboard.footage ? buildTimeline(storyboard, 'usable', !have || have === 'recorded' ? voice : null, {}).shots.filter(s => !s.narrated && /[\p{L}\p{N}]/u.test(s.narration ?? '')).length : 0;
-  const ownVoice = have === 'elevenlabs' || have === 'recorded';
+  const ownVoice = have === 'recorded';
   $('voice').replaceChildren(storyboard.footage ? h('span', {class: 'tag own'}, '● Your recording') : !voice ? h('span', {class: 'tag'}, 'No voice yet · timing is estimated')
-    : ownVoice ? h('span', {class: 'tag own'}, '● Your voice') : h('span', {class: 'tag'}, '● Draft voice (free)', want === 'elevenlabs' ? h('em', {}, ' · your voice is added when you make the video') : null));
+    : ownVoice ? h('span', {class: 'tag own'}, '● Your voice') : h('span', {class: 'tag'}, '● Draft voice (free)'));
 
   // ----- the live picture
   const frame = $('player');
@@ -395,15 +395,12 @@ async function board() {
     else if (unvoiced) lines.push(h('b', {}, 'Record your voiceover first. '), nameAgent('Give the recording to your agent: the video is made from your voice.'));
     else lines.push(h('b', {}, 'Type a note on any scene to change it,'), ' or make the video as it is.');
     $('state').replaceChildren(...lines);
-    // the button and what it costs
+    // the button
     const btn = $('approve');
     btn.disabled = Boolean(make?.running) || (!open && (!pictures || Boolean(unvoiced)));
     btn.dataset.mode = open ? 'notes' : 'make';
     btn.textContent = make?.running ? 'Making…' : open ? nameAgent('Send my notes to my agent') : status.video && a.approved ? 'Make it again' : 'Make my video';
     btn.title = open ? 'Copies one line to paste into your agent; it applies every note' : !pictures ? 'Wait until every scene has its picture' : unvoiced ? 'Your recorded voiceover comes first' : '';
-    const chars = (storyboard.shots ?? []).reduce((n, s) => n + (s.narration?.length ?? 0), 0);
-    const paid = want === 'elevenlabs' && have !== 'elevenlabs';
-    $('cost').textContent = !make?.running && paid ? `uses about ${Math.ceil(chars / 50) * 50} ElevenLabs credits` : '';   // only shown when it costs something
     if (!open) $('agent-request-card').hidden = true;
     const log = $('log'); log.hidden = !make || make.code === 0;
     if (make && !log.hidden) { const end = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; log.textContent = make.log.join('\n'); if (end) log.scrollTop = log.scrollHeight; }

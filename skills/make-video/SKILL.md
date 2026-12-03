@@ -5,6 +5,11 @@ description: Use when making or editing short vertical videos in this repo — w
 
 # Making videos: the working playbook
 
+Every command and path here is relative to the ContentSkills folder, the one with `AGENTS.md` and `pipeline/`: the
+current folder if it is that repository, otherwise `~/contentskills`. If there is none, or it has no `.tools/`, use the
+`setup` skill first. Before the first command in a conversation, run the folder check in step 1 of the `setup` skill,
+so the folder is the release these instructions were written for.
+
 `docs/REFERENCE.md` is the reference (every storyboard field, every tool). `CLAUDE.md` holds the standing rules.
 The person you are working for is described in `settings/user.json` (name, handle, loudness, caption line) and
 `style/profile.json` (their look and learnt tastes): read both before writing a storyboard, and write lasting preferences
@@ -138,7 +143,7 @@ npm run make <name>       # check + voice + combine -> out/cut.mp4 (full 1080x19
    `node pipeline/trim.mjs <name> --cut a-b,c-d [--make]`. It cuts edit/clean.mp4, moves words/edl, records
    edit/trims.json, and keeps every graphic on its word. A build-storyboard.py must call `apply_trims` (pipeline/trims.py)
    just before writing storyboard.json, or re-running it undoes the user's trims.
-2. **Prepare**: `npm run footage <name> projects/<name>/edit/clean.mp4 projects/<name>/edit/words.json --theme <theme>`
+2. **Prepare**: `npm run footage <name> projects/<name>/edit/clean.mp4 projects/<name>/edit/words.json -- --theme <theme>`
    (transcribes locally if no words are given; writes `faces.json` and a starter storyboard).
 3. **Read `words.json`** and place everything on the words: a counter when a number is said, list items as they are
    named, a chart when a quantity or comparison is spoken.
@@ -248,7 +253,7 @@ You cannot watch video or hear sound. Look at stills, and say so: ask the user t
 | `npm run stills <name>` / `npm run mark …` | Review candidates of a shot storyboard without a browser |
 | `npm run cut <name> <raw video> [-- --list \| --drop … --keep …]` | Tighten a raw take; writes `edit/` |
 | `npm run transcribe <video> <words.json>` | Word timings only |
-| `npm run footage <name> <video> [words.json] [--theme <theme>]` | Start a footage project |
+| `npm run footage <name> <video> [words.json] [-- --theme <theme>]` | Start a footage project |
 | `npm run frames <name> <seconds…> [-- --sheet --from --to --fps --scale]` | Stills of the finished picture |
 | `npm run approve <name> [-- --status \| --revoke]` | Record the user's approval of the current storyboard (only after they say so) |
 | `npm run make <name> [-- --scale 1] [--section <id\|a-b>] [--no-cache] [--jobs 4]` | Make the video (needs approval), or one section (does not) |

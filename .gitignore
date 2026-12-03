@@ -10,6 +10,7 @@ node-compile-cache/
 *.log
 .ses
 .playwright-mcp/
+/dist/
 
 # Credentials
 .env

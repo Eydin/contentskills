@@ -18,8 +18,7 @@
  },
  "voice": {
   "provider": "recorded",
-  "speed": 1.1,
-  "model": "eleven_multilingual_v2"
+  "speed": 1.1
  },
  "sections": [
   {

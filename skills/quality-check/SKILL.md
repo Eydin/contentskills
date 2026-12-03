@@ -11,7 +11,7 @@ No video is done until it has been checked. Never hand the user a video whose ch
 
 ```
 npm run qa <name>            # projects/<name>/out/cut.mp4
-npm run qa <name> --json     # the report as JSON
+npm run qa <name> -- --json     # the report as JSON
 ```
 
 It writes `out/qa.json` (the report) and `out/qa.png` (a contact sheet). Exit code 0 = PASS (warnings allowed), 1 = FAIL. Each problem has a `fix` line.
@@ -21,12 +21,12 @@ After a re-make only the frames whose picture changed are measured again (`out/.
 
 ## The loop
 
-0. While building the storyboard: `npm run qa <name> --preview` (also run by `npm run stills` and `npm run frames`) catches placement, caption and text-size problems in about 20 s, without making the video. Fix those **before** showing the user the storyboard, so the plan they approve already passes.
+0. While building the storyboard: `npm run qa <name> -- --preview` (also run by `npm run stills` and `npm run frames`) catches placement, caption and text-size problems in about 20 s, without making the video. Fix those **before** showing the user the storyboard, so the plan they approve already passes.
 1. After they approve (`npm run approve <name>`): `npm run make <name>` (a draft at half size is fine while iterating). A fix that changes `storyboard.json` needs the user's approval again: sketch, show the user the change, wait.
 2. Read the result. Open `out/qa.png` and look at it, even on PASS. Green box = the face, yellow = a caption, red = a caption on the face, grey = the app safe zone. Look for what the script cannot see: unreadable text, clipped words, a graphic that looks wrong, a caption that doesn't match what is said.
 3. On FAIL: apply the `fix` for each FAIL to `storyboard.json`, make again, check again. Fix the cause in the storyboard, never by editing the checks, their thresholds or `library/_shared/placement.js` to let a video through.
 4. Stop when it passes and the sheet looks right. After 5 rounds without a pass, stop and tell the user what still fails and the trade-off, for example: "the selfie is so close the chin is below the safe zone, and the panels take the space above the head; captions go under the chin into the app's text area. Shrink the panels, put the clip in a "top" layout, or accept it?"
-5. Make the final at full size (`npm run make <name> --scale 1`), check once more, and report the path, the status and any warnings you kept.
+5. Make the final at full size (`npm run make <name> -- --scale 1`), check once more, and report the path, the status and any warnings you kept.
 
 ## Checks
 

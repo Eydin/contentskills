@@ -36,8 +36,7 @@ Without a reference Claude uses the default theme.
 
 - **Any reel works**, not only edits like yours: a podcast clip, a style reel, a tutorial. Pick it for the *look*.
 - **Long reel?** Say which part matters: *"just analyze the first 15 seconds"*.
-- **Instagram usually needs a login.** Claude will ask before using your browser's Instagram login (it stays on your
-  computer). Or save the reel to Downloads and give Claude the file instead of the link.
+- **Instagram usually needs a login.** Your agent will ask before using your browser's Instagram login (it stays on your computer). Or save the reel to Downloads and give your agent the file instead of the link.
 - **A reference sets the style, nothing else**: colours, type, captions and pace. The other creator's graphics,
   logos and words are never reused. Your own rules still win (no text on your face, captions out of the app's buttons).
 - **Keep it for next time**: *"make this my style"* turns the reference into your default look for every video.
@@ -90,7 +89,6 @@ These skills (formerly in `blotato-skills`) are in `skills/`:
 | viral-hooks | "Give me a hook for X." 100 proven hook frameworks. |
 | repurpose | "Turn this blog post into a week of content." |
 | post-scheduler | "Schedule this to LinkedIn." Posts through Blotato. |
-| generate | AI-generated clips through kie.ai (a paid service). For videos made free on your computer, just ask for a video. |
 
 ## What's inside
 
@@ -112,8 +110,8 @@ These skills (formerly in `blotato-skills`) are in `skills/`:
 
 ## Good to know
 
-- **Free by default.** The voice, transcription and effects run on your computer. Paid voices (ElevenLabs) and posting
-  are never used without asking you first.
+- **Free by default.** The voice, transcription and effects run on your computer. Posting is never done without
+  asking you first.
 - **Nothing is rendered until you approve the storyboard.**
 - **Every video is checked** before you see it: no text on your face, nothing hidden under TikTok's or Instagram's
   buttons and captions, steady loudness, no frozen or black frames.

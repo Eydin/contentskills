@@ -1,7 +1,8 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "contentskills",
   "version": "1.0.0",
-  "description": "ContentSkills by Blotato: make and publish content with a coding agent. Short vertical videos (faceless narrated videos and talking-head edits, rendered locally) plus writing skills: brand brief, post writer, grader, hooks, repurpose and scheduling.",
+  "description": "ContentSkills by Blotato: write and edit social posts in your brand's voice with ChatGPT or Codex. Create short vertical videos (faceless narrated videos and talking-head edits, rendered locally). Build a brand brief, write scripts and hooks, score drafts, adapt posts for other platforms, and set up your content schedule.",
   "author": {
     "name": "Blotato",
     "url": "https://www.blotato.com"
@@ -9,5 +10,41 @@
   "homepage": "https://www.blotato.com/contentskills",
   "repository": "https://github.com/blotato/contentskills",
   "license": "AGPL-3.0-only",
-  "skills": "./skills/"
+  "keywords": [
+    "video",
+    "video-editing",
+    "reels",
+    "tiktok",
+    "shorts",
+    "captions",
+    "content",
+    "storyboards"
+  ],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "ContentSkills",
+        "shortDescription": "Write posts, edit short videos",
+        "longDescription": "ContentSkills by Blotato: write and edit social posts in your brand's voice with ChatGPT or Codex.\n\nCreate short vertical videos (faceless narrated videos and talking-head edits, rendered locally). Build a brand brief, write scripts and hooks, score drafts, adapt posts for other platforms, and set up your content schedule.",
+        "developerName": "Blotato",
+        "category": "Business & Operations",
+        "capabilities": [
+          "Write, grade and repurpose social posts",
+          "Make and edit narrated videos with effects",
+          "Edit clips with captions and graphics",
+          "Review a storyboard in your browser before rendering"
+        ],
+        "defaultPrompt": [
+          "Help me set up my brand brief. Ask who I want to reach and how I want to sound.",
+          "Write a 30-second script for a faceless video introducing my brand.",
+          "Edit my video. Trim pauses, add captions, and zoom in on key points."
+        ],
+        "websiteURL": "https://www.blotato.com/contentskills",
+        "supportURL": "https://github.com/blotato/contentskills/issues",
+        "privacyPolicyURL": "https://www.blotato.com/privacy-policy",
+        "termsOfServiceURL": "https://github.com/blotato/contentskills/blob/main/LICENSE"
+      }
+    }
+  }
 }

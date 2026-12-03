@@ -17,12 +17,9 @@ plain `npm run setup` adds them; `npm run cut` and `npm run voice` say so if the
 
 "setup blotato contentskills" always means this repository (https://github.com/blotato/contentskills), never the older
 `blotato-skills` one, whose skills moved here. Besides the video skills, `skills/` holds the writing skills (content-coach,
-brand-brief, post-writer, post-grader, viral-hooks, repurpose, post-scheduler), `personal-brand-os` (weekly 7-day calendar,
-custom carousel styles, local PNG carousel rendering, live 3-tab Brand Studio via `npm run studio` on port 4610, and weekly
-growth reviews — sharing the same `brand-brief.md`, `style/profile.json`, and `make-video` pipeline), and `generate` (paid AI
-clips through kie.ai). A request for "a video" means the local pipeline in this file unless the user asks for AI-generated
-footage; a single-post request goes to `content-coach` / `post-writer`, while weekly calendars, carousel styles, or "open my
-studio / board" go to `skills/personal-brand-os/SKILL.md`.
+brand-brief, post-writer, post-grader, viral-hooks, repurpose, post-scheduler).
+A request for "a video" means the local pipeline in this file;
+a single-post request goes to `content-coach` / `post-writer`.
 
 **Posting.** When the user asks to post, publish or schedule a post or a finished video ("post this video to Instagram and
 TikTok"), use `skills/post-scheduler/SKILL.md`: it publishes through Blotato. If Blotato is not connected, say so and
@@ -168,7 +165,7 @@ effect the page cannot play live.
 change to `storyboard.json` before that needs a new approval. After the first video, changes from the user's video notes need none. Run `npm run approve` only after they have said they approve,
 never on your own judgement. Section previews (`--section`), stills and sketches need no approval. A template that
 renders by itself (`compare-videos`) has no storyboard: show the user the filled-in spec and wait for approval before running it.
-Also stop for things that cost money or publish something (paid voices, posting), for the user's recording when they narrate it themselves, or when the brief is genuinely ambiguous.
+Also stop for things that cost money or publish something (posting), for the user's recording when they narrate it themselves, or when the brief is genuinely ambiguous.
 
 **From a topic or script**
 
@@ -432,8 +429,6 @@ in the caption on screen, so a phrase must not span a shot cut, and the last wor
 **Voice** (`pipeline/voice.mjs`): the narration goes in `voice/`, timed word by word in `voice/voice.json`. The
 storyboard's `"voice": {"provider": …}` decides; without it a project keeps its recording, else `voice.provider` in settings.
 - `kokoro`: the free local voice.
-- `elevenlabs`: needs `ELEVENLABS_API_KEY` in `.env.local` and makes one call per shot with exact word timings; `"speed"`
-  is applied afterwards with ffmpeg (ElevenLabs' own speed setting stops at 1.2). Paid voices cost money: ask first.
 - `recorded`: the user's own recording of the script. `npm run voice <name> -- --from <audio or video file>` finds each
   line in it and makes the video's one voice track (`voice/voice.wav`): the recording with only discarded takes, ums
   and long pauses taken out, sentences left as read. Each shot is a place on that track, so the picture follows the
@@ -464,14 +459,6 @@ that has a `"sounds"` list and no `"autoSounds": true` is hand-placed only (olde
 event sounds off. `npm run check` prints how many sounds play and how many are automatic; the storyboard page plays them.
 
 **House mix (every video):** the voice is normalised to the house level (`audio.voiceLufs` in settings, default -14 LUFS; a storyboard's `voiceLufs` overrides it for one video) and is always the loudest thing. Every other level is set against the speaking level, never against the file: music set by loudness as heard (LUFS, not raw power — bass-heavy beds otherwise vanish on phones): -15 LU in the gaps and about -21 under the words (`gain`/`duck`, capped at -10); prefer light, mid-range beds; each effect's loudest 100 ms at `gain + 6` dB (default -14 gives -8 dB, never above -4) and 4 dB softer under the words, so effects pop in the gaps without covering words. Each mix prints "Levels vs the voice" and writes them to sound-report.json (`levelsVsVoice`). Visuals: keep text and key numbers inside `SAFE` (kit.js) — no content within 35 px of either side or under the right-side app buttons (`library/_shared/safe-zone.json`). Only add sounds and music you have the right to share.
-
-**Direct the voice with punctuation** (ElevenLabs reads it as intonation; never send the caption text raw). Write a
-performance script with the same words as `narration` (keep it next to the take, e.g. `projects/<name>/voice/take.md`): `?` makes the
-pitch rise, `,` is a short breath (leave it out where words should run together), `.` falls and pauses, `…` holds a
-beat before a reveal, `—` punches in, `!` lifts energy (sparingly), CAPS stresses one word per line at most, spell
-numbers out the way they are said, `<break time="0.4s" />` (multilingual v2 only, 3 per take at most) for silence
-before a payoff. eleven_v3 has no break tags; it uses `[excited]`-style audio tags instead. Show the user the
-performance script before paying for the take.
 
 **User-facing pages**: storyboard `http://localhost:4600/pipeline/storyboard/?project=<name>`, finished video
 `http://localhost:4600/pipeline/review/?project=<name>`. Get them from `npm run link <name>` and `npm run link <name> review`. Send the user these links, not image paths.

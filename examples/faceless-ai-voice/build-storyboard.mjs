@@ -179,8 +179,8 @@ const storyboard = {
   lead: 0,
   // owner (2026-11-21): her mushroom mascot narrating from the bottom-left corner (library/_shared/presenters)
   presenter: {name: 'mushroom', x: 220, height: 460, bottom: -20, room: .8},
-  // One ElevenLabs take in her voice (Sabrina Ramonov (Brand)), eleven_multilingual_v2 at speed 1.1, split per shot by split-voice.py.
-  voice: {provider: 'recorded', speed: 1.1, model: 'eleven_multilingual_v2'},
+  // One take in her AI voice at speed 1.1, split per shot by split-voice.py.
+  voice: {provider: 'recorded', speed: 1.1},
   // no music bed ships with the project: add your own to library/_shared/music and name it here (music: {name, start})
   sections: [
     {id: 'hook', title: 'Hook', shots: ['hook', 'how', 'skip', 'skipped'], job: 'hook'},

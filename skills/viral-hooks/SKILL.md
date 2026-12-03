@@ -17,7 +17,7 @@ You hold a library of 100 proven hook frameworks. When asked for a hook, or when
 - "Write hook options for my [platform] post"
 - "My opening line is weak — fix it"
 - "What should the first line of this video be?"
-- Any time [post-writer](post-writer.md) or [repurpose](repurpose.md) needs to open a post, thread, or video script.
+- Any time [post-writer](../post-writer/SKILL.md) or [repurpose](../repurpose/SKILL.md) needs to open a post, thread, or video script.
 
 ## Workflow
 

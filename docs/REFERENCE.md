@@ -93,7 +93,7 @@ small mushroom presenter talking along at the bottom. Watch it: `/pipeline/revie
 2. **Look.** A dark Claude-app field, an ivory middle
    stretch, one line of caption at the top with the key word highlighted. That is the `minimal` theme (`charcoal` and
    `claude` modes) plus the Claude app kit (`library/ui/claude/`) for the terminal, the prompt and the work log.
-3. **Voice.** One take of the whole script from a paid ElevenLabs voice at 1.1x, saved in `voice/src/`. `split-voice.py`
+3. **Voice.** One take of the whole script in an AI voice at 1.1x, saved in `voice/src/`. `split-voice.py`
    transcribes it locally, lines the script up with it and cuts one clip per shot in the middle of each pause
    (`"voice": {"provider": "recorded"}`). The free route is `npm run voice`: it narrates every shot locally with Kokoro
    and gives real word timings too.
@@ -581,7 +581,6 @@ How it fits together:
 | `style/` | The user's look (`profile.json`: colours, fonts, captions, grade, learned preferences) and looks taken from reference reels (`references/`), laid over any theme. |
 | `settings/` | Your settings: `defaults.json` for everyone, your own `user.json` (git-ignored) on top. See "Your settings". |
 | `.tools/` | Installed by `npm run setup`. Safe to delete and reinstall. |
-| `.env.local` | Your ElevenLabs API key (paid voices, `"provider": "elevenlabs"`). Not served by the dashboard; keep it out of version control. |
 
 ## The library: themes
 
