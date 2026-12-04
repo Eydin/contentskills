@@ -63,4 +63,5 @@ for (const t of themes) {
 }
 console.log('\nTheme test results'); for (const [t, s] of rows) console.log(`  ${t.padEnd(18)} ${s}`);
 console.log(`\nStoryboards: npm run link trial-<theme>`);
+if (rows.some(([, s]) => /no such theme|FAIL/.test(s))) process.exitCode = 1;      // so a script or CI run sees the failure
 
