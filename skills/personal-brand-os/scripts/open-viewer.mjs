@@ -391,7 +391,9 @@ function sameOrigin(req, port) {
 
 /** The page, with a policy that runs only its own script: inline handlers and injected scripts are refused by the browser. */
 function serveStudioPage(res) {
-  const html = fs.readFileSync(STUDIO_UI_PATH, "utf8");
+  // Browsers hash a script only after turning its CRLF line endings into LF, and a Windows checkout (core.autocrlf)
+  // has CRLF: serve and hash the page with LF, or the policy blocks the page's own script.
+  const html = fs.readFileSync(STUDIO_UI_PATH, "utf8").replace(/\r\n?/g, "\n");
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
     .map((m) => `'sha256-${crypto.createHash("sha256").update(m[1], "utf8").digest("base64")}'`);
   res.writeHead(200, {
