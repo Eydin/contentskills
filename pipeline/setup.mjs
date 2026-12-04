@@ -7,14 +7,15 @@
 // - The Kokoro voice model (about 380 MB)                -> .tools/voice-models
 // - The Whisper small.en speech model (about 470 MB)     -> .tools/transcribe-models
 // - A headless Chrome for combining video                -> .tools/browser
-// - The example and gallery videos, when the clone only has their Git LFS placeholders
+// - The example and gallery videos and the themes' painted art, when the clone only has their Git LFS placeholders
+//   (a lite setup fetches only the art: a few MB)
 // Needs `uv` and FFmpeg on PATH. Safe to run again: finished steps are skipped.
 //
 //   npm run setup -- --lite    about 1 GB instead of about 2.5 GB (with a shallow clone that skips the LFS videos): everything a video from a topic or script needs
 //                              (voice, effects, browser), without the example and gallery videos and without the footage
 //                              tools (transcriber), and with no package download cache kept. A plain `npm run setup`
 //                              later adds what was left out.
-//   npm run setup -- --media   only the example and gallery videos (for a lite install that wants the gallery)
+//   npm run setup -- --media   only the files kept in Git LFS: the example and gallery videos and the themes' art (for a lite install that wants the gallery)
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readSync, closeSync, renameSync, rmSync, statSync} from 'node:fs';
@@ -42,10 +43,11 @@ const run = (command, args) => { if (spawnSync(command, args, {stdio: 'inherit',
 const has = command => spawnSync(WIN ? 'where' : 'which', [command]).status === 0;
 const sha256 = async file => { const hash = createHash('sha256'); await pipeline(createReadStream(file), hash); return hash.digest('hex'); };
 
-// The repository keeps its videos and sounds in Git LFS. A clone made without git-lfs installed gets a three-line text
-// placeholder in place of each one, so the gallery and the examples show nothing. Fetch the real files here, so nobody has
-// to install git-lfs: each placeholder names its file's SHA-256, and GitHub serves the file itself over plain HTTPS.
-const MEDIA = /\.(mov|mp4|webm|m4v|mkv|mp3)$/i;
+// The repository keeps its videos and sounds, and the themes' painted art (library/themes/*/art/), in Git LFS
+// (.gitattributes). A clone made without git-lfs installed gets a three-line text placeholder in place of each one, so the
+// gallery and the examples show nothing and a theme's painted backgrounds and cutouts are missing. Fetch the real files here,
+// so nobody has to install git-lfs: each placeholder names its file's SHA-256, and GitHub serves the file itself over plain HTTPS.
+const MEDIA = /\.(mov|mp4|webm|m4v|mkv|mp3)$/i;      // the example and gallery videos and sounds: a lite setup leaves these out
 function placeholder(file) {
   try {
     if (statSync(file).size > 400) return null;
@@ -54,23 +56,24 @@ function placeholder(file) {
     return text.startsWith('version https://git-lfs') ? text.match(/oid sha256:([0-9a-f]{64})/)?.[1] ?? null : null;
   } catch { return null; }
 }
-async function media() {
+/** Fetch the files Git LFS stores. `lite`: only the themes' art (a few MB), not the videos and sounds (about 450 MB). */
+async function media({lite = false} = {}) {
   const git = (...args) => spawnSync('git', args, {cwd: root, encoding: 'utf8', maxBuffer: 1 << 26});
-  const listed = git('ls-files', '-z');
+  const listed = git('ls-files', '-z', '--', ':(attr:filter=lfs)');           // every file .gitattributes puts in Git LFS
   if (listed.status !== 0) return;                                             // not a git clone (a downloaded zip has the same placeholders, but no commit to ask for)
-  const all = listed.stdout.split('\0').filter(f => MEDIA.test(f));
+  const all = listed.stdout.split('\0').filter(f => f && !(lite && MEDIA.test(f))), what = lite ? 'theme art' : 'example and gallery videos, theme art';
   const missing = all.map(f => ({file: f, oid: placeholder(join(root, f))})).filter(m => m.oid);
   const lfs = spawnSync('git', ['lfs', 'version']).status === 0;
   // Without git-lfs, git would list every fetched file as changed: tell it to leave them alone. With git-lfs they are ordinary again.
   const settle = () => { for (let i = 0; i < all.length; i += 40) git('update-index', lfs ? '--no-skip-worktree' : '--skip-worktree', '--', ...all.slice(i, i + 40)); };
-  if (!missing.length) { settle(); console.log('✓ example and gallery videos'); return; }
+  if (!missing.length) { settle(); console.log(`✓ ${what}`); return; }
   if (lfs) {
-    console.log(`… fetching ${missing.length} videos and sounds (git lfs pull)`);
-    if (git('lfs', 'pull').status === 0 && !missing.some(m => placeholder(join(root, m.file)))) { settle(); console.log('✓ example and gallery videos'); return; }
+    console.log(`… fetching ${missing.length} files (git lfs pull)`);
+    if (git('lfs', 'pull', ...(lite ? ['--include', missing.map(m => m.file).join(',')] : [])).status === 0 && !missing.some(m => placeholder(join(root, m.file)))) { settle(); console.log(`✓ ${what}`); return; }
   }
   const origin = git('remote', 'get-url', 'origin').stdout.trim().match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/)?.[1] ?? 'blotato/contentskills';
   const commit = git('rev-parse', 'HEAD').stdout.trim();
-  console.log(`… downloading ${missing.length} videos and sounds (about 450 MB the first time)`);
+  console.log(`… downloading ${missing.length} files${lite ? '' : ' (about 450 MB the first time)'}`);
   let failed = 0;
   for (const {file, oid} of missing) {
     const target = join(root, file), part = target + '.part';
@@ -83,7 +86,7 @@ async function media() {
     } catch (error) { failed++; rmSync(part, {force: true}); console.log(`  could not fetch ${file} (${error.message})`); }
   }
   if (!lfs) settle();
-  console.log(failed ? `· ${failed} of ${missing.length} videos could not be fetched; the gallery and examples will have gaps. Run setup again to retry.` : '✓ example and gallery videos');
+  console.log(failed ? `· ${failed} of ${missing.length} files could not be fetched; the gallery, examples or theme art will have gaps. Run setup again to retry.` : `✓ ${what}`);
 }
 
 function venv(name, python, requirements, probe) {
@@ -123,7 +126,7 @@ try {
   if (WIN_ARM) console.log('Windows on ARM: using the x64 Python for the environments (the video tools have no ARM builds for Windows).');
   if (smartAppControl() === 1) console.log('! Windows Smart App Control is on. It may block parts of the Python that setup installs; if Windows reports a block, setup stops. Keep your protections on (docs/GUIDE.md, "Windows").');
   if (MEDIA_ONLY) { await media(); process.exit(0); }
-  if (LITE) console.log('Lite setup: the voice, effects and browser for videos from a topic or script (about 1 GB).');
+  if (LITE) { console.log('Lite setup: the voice, effects and browser for videos from a topic or script (about 1 GB).'); await media({lite: true}); }
   else await media();
   for (const command of ['uv', 'ffmpeg']) if (!has(command)) throw Error(`"${command}" is required and was not found on PATH.`);
   mkdirSync(tools, {recursive: true});
