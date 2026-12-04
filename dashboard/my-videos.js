@@ -7,10 +7,10 @@
   const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
   const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
   try {
-    const projects = (await (await fetch('/api/projects')).json()).filter(p => !p.error).sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0));
+    const projects = (await (await fetch('/api/projects?direct=1')).json()).filter(p => !p.error).sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0));
     const row = p => {
       const ready = p.review?.video, open = p.review?.open ?? 0, final = Boolean(p.review?.final) && !open;
-      const where = ready ? `/pipeline/review/?project=${p.name}` : `/pipeline/storyboard/?project=${p.name}`;
+      const where = ready || p.direct ? `/pipeline/review/?project=${p.name}` : `/pipeline/storyboard/?project=${p.name}`;      // direct: a template made the video, there is no storyboard
       // parts of the video Claude is changing right now (one per section, several at once: npm run patch)
       const working = p.review?.working ?? [], failed = p.review?.failed ?? 0;
       const state = working.length ? `${p.review?.agent ?? 'Your agent'} is changing ${working.length} part${working.length > 1 ? 's' : ''}…` : failed ? `${failed} change${failed > 1 ? 's' : ''} failed` : open ? `${open} change${open > 1 ? 's' : ''} asked` : final ? 'Final ✓' : ready ? 'Ready to watch' : 'Storyboard';

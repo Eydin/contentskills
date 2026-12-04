@@ -43,7 +43,7 @@ if (!project) await listProjects(); else await review(project).catch(error => { 
 // ---------- the list of projects ----------
 async function listProjects() {
   document.body.classList.add('listing');
-  const projects = await getJson('/api/projects');
+  const projects = await getJson('/api/projects?direct=1');
   $('title').textContent = 'Finished videos'; $('all-link').hidden = true; $('list').hidden = false;
   const fact = (text, cls) => h('span', {class: cls}, text);
   $('list').replaceChildren(
@@ -52,15 +52,39 @@ async function listProjects() {
     h('div', {class: 'grid'}, projects.sort((a, b) => (b.review?.open ?? 0) - (a.review?.open ?? 0) || Number(b.review?.video ?? 0) - Number(a.review?.video ?? 0) || a.name.localeCompare(b.name)).map(p => h('a', {class: 'project' + (p.review?.video ? '' : ' novideo'), href: `?project=${p.name}`},
       h('b', {}, p.title || p.name), h('span', {class: 'id'}, `projects/${p.name}/`),
       p.error ? h('span', {class: 'facts'}, fact('cannot read: ' + p.error)) : h('span', {class: 'facts'},
-        fact(p.footage ? `footage · ${p.duration.toFixed(1)}s` : `${p.shots} shots`), fact(p.review.video ? (p.review.versions > 1 ? `${p.review.versions} versions` : 'video ready') : 'no video yet'),
+        fact(p.direct ? `${p.template ?? 'direct'} template` : p.footage ? `footage · ${p.duration.toFixed(1)}s` : `${p.shots} shots`), fact(p.review.video ? (p.review.versions > 1 ? `${p.review.versions} versions` : 'video ready') : 'no video yet'),
         p.review.open ? fact(`${p.review.open} to do`, 'todo') : p.review.marks ? fact(`${p.review.marks} marks, all done`) : null)))));
+}
+
+// ---------- a video a template rendered by itself ----------
+/** A "direct" template (templates/<name>/, e.g. compare-videos) renders out/cut.mp4 straight from its spec: there is no
+ *  storyboard, so no timeline or notes. Show the video, a download, and how to change it. The command to re-render is only
+ *  offered for plain project and template names: template.json and the address are files and input, and the command is
+ *  meant to be handed to an agent as it is. */
+async function directVideo(name, made) {
+  const slug = /^[a-z0-9-]+$/;      // project and template names, as pipeline/template.mjs and the server accept them
+  if (!slug.test(name)) throw Error(`There is no project called “${name}”.`);
+  const template = typeof made.template === 'string' && slug.test(made.template) ? made.template : null;
+  document.body.classList.add('listing');
+  const src = `/projects/${name}/out/cut.mp4`, ready = (await fetch(src, {method: 'HEAD', cache: 'no-store'})).ok;
+  $('title').textContent = made.spec?.title || name; $('all-link').hidden = false; $('list').hidden = false;
+  $('list').replaceChildren(h('h1', {}, made.spec?.title || name),
+    template ? h('p', {}, `Made directly by the ${template} template, so it has no storyboard: no timeline or notes here. To change it, edit its spec and ask your agent to run `, h('code', {}, `npm run template ${template} <spec> ${name}`), ' again.')
+      : h('p', {}, 'Made directly by a template, so it has no storyboard: no timeline or notes here. To change it, edit its spec and render it again with its template (templates/).'),
+    ready ? h('video', {src: `${src}?v=${Date.now()}`, controls: true, playsinline: true, preload: 'metadata', style: 'display:block;max-width:100%;max-height:70vh;background:#000;border-radius:12px'})
+      : h('p', {}, `There is no video yet (projects/${name}/out/cut.mp4).`),
+    ready && h('p', {}, h('a', {href: src, download: `${name}.mp4`, style: 'color:var(--cyan)'}, 'Download video ↓')));
 }
 
 // ---------- one project ----------
 async function review(name) {
   const base = `/projects/${name}/`, api = `/api/projects/${name}/`;
   const storyboard = await getJson(base + 'storyboard.json', true);
-  if (!storyboard) throw Error(`There is no project called “${name}” (no projects/${name}/storyboard.json).`);
+  if (!storyboard) {
+    const made = await getJson(base + 'template.json', true);
+    if (made) return directVideo(name, made);
+    throw Error(`There is no project called “${name}” (no projects/${name}/storyboard.json).`);
+  }
   const words = storyboard.footage ? (await getJson(base + 'words.json', true))?.words ?? [] : [];
   const edl = storyboard.footage ? await getJson(base + 'edit/edl.json', true) : null;      // the cut's pieces: trimming needs it
   const ROUND = edl?.trims?.length ?? 0;      // trims this page's timeline is after: sent with notes and cuts, so a trim since then moves them (pipeline/trim.mjs)

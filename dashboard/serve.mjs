@@ -5,7 +5,7 @@
 // Small JSON endpoints: the draft player lists projects and saves the review of a candidate piece; the review page
 // (/pipeline/review/) reads and writes a project's marks (projects/<name>/review.json) and asks for thumbnails of its video.
 //   GET    /api/settings                                  the user's settings (settings/defaults.json + settings/user.json, merged)
-//   GET    /api/projects                                  every project, for the lists
+//   GET    /api/projects                                  every project, for the lists (?direct=1 also lists videos a "direct" template rendered: no storyboard)
 //   POST   /api/projects/<name>/shots/<id>/candidates/<n> {status} or {pick: true}
 //   GET    /api/projects/<name>/review                    {project, marks, versions: [the videos in out/]}
 //   POST   /api/projects/<name>/review/marks              {start, end, note, kind?, status?, section?, ref?, video?, shots?} -> the new mark
@@ -362,9 +362,17 @@ function api(req, res, path) {
   if (req.method === 'GET' && path === '/api/settings') return sendJson(res, 200, readSettingsSafe());   // settings/defaults.json + settings/user.json
   if (req.method === 'GET' && path === '/api/projects') {
     const dir = join(root, 'projects');
-    const names = existsSync(dir) ? readdirSync(dir).filter(n => /^[a-z0-9-]+$/.test(n) && existsSync(join(dir, n, 'storyboard.json'))) : [];
+    // ?direct=1 also lists projects a template rendered by itself ("direct", e.g. compare-videos): a template.json and a
+    // video, but no storyboard. Only the pages that just play videos ask for them.
+    const direct = new URL(req.url, 'http://x').searchParams.get('direct') === '1';
+    const names = existsSync(dir) ? readdirSync(dir).filter(n => /^[a-z0-9-]+$/.test(n) && (existsSync(join(dir, n, 'storyboard.json')) || (direct && existsSync(join(dir, n, 'template.json'))))) : [];
     return sendJson(res, 200, names.map(name => {
       try {
+        if (!existsSync(join(dir, name, 'storyboard.json'))) {
+          const made = JSON.parse(readFileSync(join(dir, name, 'template.json'), 'utf8')), video = versions(name);
+          return {name, title: made.spec?.title, modified: statSync(join(dir, name, 'template.json')).mtimeMs, archived: existsSync(join(dir, name, 'archived.json')), direct: true, template: typeof made.template === 'string' && /^[a-z0-9-]+$/.test(made.template) ? made.template : null,
+            review: {video: video.some(v => v.file === 'cut.mp4'), versions: video.length, marks: 0, open: 0, final: finalOf(name)?.finished ?? null, working: [], failed: 0}};
+        }
         const s = JSON.parse(readFileSync(join(dir, name, 'storyboard.json'), 'utf8')), modified = statSync(join(dir, name, 'storyboard.json')).mtimeMs, video = versions(name), marks = readReview(root, name).marks;
         const archived = existsSync(join(dir, name, 'archived.json'));      // tests and theme trials: folded away in My videos
         const jobs = Object.values(readJobs(name)), review = {agent: agentOf(name).name, video: video.some(v => v.file === 'cut.mp4'), versions: video.length, marks: marks.length, open: marks.filter(m => m.status !== 'done').length, final: finalOf(name)?.finished ?? null,
