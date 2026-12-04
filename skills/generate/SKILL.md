@@ -112,7 +112,7 @@ Then hand off to publishing:
 - Never describe a logo, face, or product UI in words. Pass the real file as a reference (Seedance 1.0 takes image_url as a single string), or via a preset. If it is missing, stop and ask.
 - Run generations one at a time. kie.ai allows 20 new requests per 10 seconds, so serialize and poll patiently.
 - Save every output FLAT into the generations folder ($GENERATIONS_DIR, default ~/faceless/generations). No subfolders. Refs live in that folder's refs/ subfolder. Presets live in the skill's presets/ folder.
-- Naming: {project}_{description}_{timestamp}.{ext}
+- Naming: {project}_{description}_{timestamp}.{ext}. A clip takes its still's name plus `_video` ({project}_{description}_{timestamp}_video.mp4), so the clip's log never replaces the still's.
 - After every save, write the sidecar log AND append to the ledger.
 - Default video resolution is 1080p vertical, 1080 x 1920.
 
