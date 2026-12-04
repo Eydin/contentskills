@@ -50,7 +50,7 @@ export function mover(ranges) {
 /** Move a storyboard onto the new timeline (the same fields pipeline/trims.py moves). */
 export function moveStoryboard(sb, move) {
   const span = x => ({...x, start: move(x.start), end: move(x.end)});
-  for (const k of ['overlays', 'captionTrack', 'zooms']) if (sb[k]) sb[k] = sb[k].map(span).filter(x => x.end - x.start > .05);
+  for (const k of ['overlays', 'captionTrack', 'zooms', 'voiceGains']) if (sb[k]) sb[k] = sb[k].map(span).filter(x => x.end - x.start > .05);
   for (const k of ['layouts', 'transitions', 'sounds']) if (sb[k]) sb[k] = sb[k].map(x => ({...x, at: move(x.at)}));
   for (const x of sb.effects ?? []) {
     const a = move(x.at), b = move(x.at + x.seconds); x.at = a; x.seconds = r3(b - a);
@@ -88,7 +88,9 @@ function rechunk(project, cut, move, ranges, storyboard, log) {
     });
     const gone = t => ranges.some(([a, b]) => t >= a && t < b);
     writeManifest(project, {fps, frames, size: [W, H], chunks: keys, cuts: [],      // transitions are already in the chunks' picture
-      sounds: (manifest.sounds ?? []).filter(x => !gone(x.at)).map(x => ({...x, at: move(x.at)})), storyboard, made: new Date().toISOString(), trimmed: true});
+      sounds: (manifest.sounds ?? []).filter(x => !gone(x.at)).map(x => ({...x, at: move(x.at)})),
+      voiceGains: (manifest.voiceGains ?? []).map(g => ({...g, start: move(g.start), end: move(g.end)})).filter(g => g.end - g.start > .05),      // a patch keeps the other sections' boosts from here
+      storyboard, made: new Date().toISOString(), trimmed: true});
     log(`Rebuilt the record of out/cut.mp4 (${count} chunks): other sections can be changed on their own right away.`);
   } catch (error) {
     rmSync(join(root, 'projects', project, 'out', 'cut.manifest.json'), {force: true});
