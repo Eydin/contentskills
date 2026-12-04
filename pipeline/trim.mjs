@@ -126,7 +126,7 @@ function moveHistory(project, move) {
   }
 }
 
-export function trim(project, wanted, {make = false, log = console.log} = {}) {
+export function trim(project, wanted, {log = console.log} = {}) {
   const P = join(root, 'projects', project), E = join(P, 'edit'), edlFile = join(E, 'edl.json');
   if (!existsSync(edlFile)) throw Error(`projects/${project} has no edit/edl.json: trimming works on a cut made by npm run cut.`);
   const edl = JSON.parse(readFileSync(edlFile, 'utf8')), fps = edl.fps ?? 30, D = edl.duration.after;
@@ -213,10 +213,6 @@ export function trim(project, wanted, {make = false, log = console.log} = {}) {
   }
   moveNotes(project, log);
   moveHistory(project, move);
-  if (make) {
-    const r = spawnSync(process.execPath, [join(root, 'pipeline/make.mjs'), project, '--scale', '1'], {cwd: root, stdio: 'inherit'});
-    if (r.status !== 0) throw Error('The make failed: see out/make.log.');
-  }
   return {ranges, removed, before: D, after};
 }
 
@@ -238,6 +234,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) try {
     if (!told) { console.log(`Waiting for ${drawing.map(j => j.section).join(', ')} to finish splicing in…`); told = true; }
     await new Promise(r => setTimeout(r, 1500));
   }
-  await lockProject(project);
-  trim(project, wanted, {make: argv.includes('--make')});
+  const release = await lockProject(project);
+  trim(project, wanted);
+  // The make takes the render lock itself: let go of it first, or the make waits for this run, which waits for the make.
+  release();
+  if (argv.includes('--make')) {
+    const r = spawnSync(process.execPath, [join(root, 'pipeline/make.mjs'), project, '--scale', '1'], {cwd: root, stdio: 'inherit'});
+    if (r.status !== 0) throw Error(`The trim is done (do not run it again), but the make failed. Run npm run make ${project} to make the video.`);
+  }
 } catch (error) { console.error(error.message); process.exitCode = 1; }
