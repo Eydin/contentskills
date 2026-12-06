@@ -1,7 +1,8 @@
 # ContentSkills
 
-Complete set of AI agent skills for content creation, including AI video editor, writing scripts, storyboard,
-scheduling to social media, and setting up DM automations to drive sales.
+Make short vertical videos with your AI agent, and review them in a web app. Your agent writes a storyboard and sends
+you a link; you watch the live preview, leave notes, and approve; the video is made for you. Plus the writing skills:
+brand brief, post writer, grader, hooks, repurpose and scheduling.
 
 ![100 looks from one take: effects, themes, filters, captions, text, 3D, charts, app UI, transitions and finished reels](gallery/showcase/showcase-16x9.jpg)
 
@@ -18,10 +19,13 @@ scheduling to social media, and setting up DM automations to drive sales.
 </tr>
 </table>
 
+Everything is in this repository: the library (themes, pieces, effects, transitions and sounds), the pipeline that
+makes the video, the storyboard format and its checks, the templates and the skills, with a web app and a server your
+agent connects to. It runs on your own computer; nothing is uploaded anywhere.
+
 ## Install
 
-ContentSkills works with any AI agent - Claude Code, ChatGPT Codex, Grokbot, Hermes, Cursor, OpenClaw, Gemini CLI,
-GitHub Copilot and more.
+It works with any AI agent: Claude Code, ChatGPT Codex, Cursor, Gemini CLI, GitHub Copilot and more.
 
 To install it, just tell your AI agent:
 
@@ -29,83 +33,96 @@ To install it, just tell your AI agent:
 setup https://github.com/blotato/contentskills
 ```
 
-**Lite install** (about 1 GB instead of about 2.5 GB), for faceless videos from a topic or script in the built-in voice. It leaves out the
-gallery and example videos and the tools for editing your own clips or using your own voice recording; a normal setup adds them later:
+It downloads this folder, checks what is installed, sets everything up, starts it, connects itself, and tells you when
+to open `http://localhost:3000`. You do not type any commands. There is no account to create and nothing to sign in to:
+it runs on your computer.
+
+Already have the folder? Open it in your agent and say `set me up`.
+
+**Lite install** (about 1 GB instead of about 2.5 GB), for videos from a topic or script in the built-in voice. It
+leaves out the gallery and example videos and the tools for editing your own clips or using your own voice recording; a
+normal setup adds them later:
 
 ```text
 setup lite https://github.com/blotato/contentskills
 ```
 
 As a Claude Code plugin: `/plugin marketplace add blotato/contentskills`, then
-`/plugin install contentskills --marketplace blotato/contentskills`
+`/plugin install contentskills --marketplace blotato/contentskills`, then say `set up contentskills`.
 
 **Requirements**
 
 | Tool | Version | Used for |
 | --- | --- | --- |
-| [Node.js](https://nodejs.org) | 22 or newer | The pipeline, the dashboard and every `npm run` command |
+| [Node.js](https://nodejs.org) | 22 or newer | Everything here |
 | [FFmpeg](https://ffmpeg.org) | any recent | Cutting, combining and checking videos |
 | [uv](https://docs.astral.sh/uv/) | any recent | The Python environments for the local voice and transcription |
 
-Setup checks for all three and offers to install what is missing. To install them yourself, see
+Setup checks for all three and says exactly how to install what is missing. To install them yourself, see
 [Windows, macOS and Linux](docs/GUIDE.md#windows-macos-and-linux) in the guide.
 
-`npm run setup` then downloads about 1.5 GB into `.tools/`: the voice and transcription models, a headless browser and
-the example and gallery videos. It is safe to run again; finished steps are skipped.
+> [!TIP]
+> **That is all you need. You do not set up Supabase, Redis or Docker, and you do not create any account or key.**
+> On your own computer the database, the file storage and the job queue are built in: your videos and settings are
+> kept in the `.data/` folder here. Supabase and Redis are only for hosting ContentSkills for other people: see
+> [Host it or make it your own](#host-it-or-make-it-your-own).
 
 > [!NOTE]
 > Until setup has run, the videos in `gallery/` and `examples/` are small Git LFS placeholder files and will not play.
-> You do not need git-lfs installed: `npm run setup` downloads the real files.
+> You do not need git-lfs installed: setup downloads the real files.
 
 Without an AI agent, run these in the folder instead:
 
 ```text
 npm run setup
-npm run link
+npm start
 ```
 
-`npm run link` starts the dashboard and prints its address.
+`npm start` runs everything in one window and prints the address to open and the one line that connects an agent.
 
 ## How to use it
 
-Open Claude Code in the folder you installed ContentSkills into (`~/contentskills` by default) and ask. Drag a video into the chat when a prompt needs one.
+1. Ask your agent for a video: "make a 30-second video about …", or give it a clip of yourself talking.
+2. It writes a storyboard and sends you a link. Watch the live preview, leave notes on anything you want changed.
+3. Press **Approve and make the video**. Only you can; your agent cannot approve for you.
+4. Watch the video on the same page, leave notes, and your agent re-makes just the parts you asked about.
+
+Give your agent a file's path, or drag the video into the chat, when a prompt needs one.
 
 | To | Say |
 | --- | --- |
 | Write a script | `write a 30-second script about Claude Code` |
 | Make a video | `make a faceless video on this topic: Claude Code` |
 | Narrate it yourself | `add my voiceover to this video: ~/Downloads/voiceover.m4a` |
-| Edit a video | `edit this video` |
-| Edit a video in a style you like | `edit this video based on this style: <paste Instagram reel URL>` |
+| Edit a video | `edit this video: ~/Downloads/take1.mov` |
+| Edit a video in a style you like | `edit this video in the style of ~/Downloads/reel.mp4` (or paste a public reel link) |
 | Add an effect | `add the spatial windows effect behind me` |
-| Plan a week of posts & carousels | `plan my week` or `create a carousel style from references/` |
-| Open the weekly Brand Studio | `open my studio` (or `npm run studio`) |
-| Post to social media | `post this video to Instagram and TikTok` |
+| Pick a whole look | `make it in the gta6 theme` |
+| Plan a week of posts and carousels | `plan my week` or `create a carousel style from these screenshots` |
+| Open the web app | `open my studio` |
+| Post to social media | `post this video to Instagram and TikTok` (through [Blotato](https://www.blotato.com)) |
 
 > [!IMPORTANT]
-> **Your videos live in the dashboard: http://localhost:4600/dashboard/**
+> **Your videos live in the web app: http://localhost:3000**
 >
 > Open it in your web browser (Chrome, Safari or any other). It shows every video you have made, the storyboards
-> waiting for your approval and the full effects library. If the page does not load, say **"open my dashboard"** and Claude starts it and gives you the right link (it can be
-> a slightly different number, like 4601, if another app is using 4600).
+> waiting for your approval, the full library and the gallery. If the page does not load, say **"open my studio"** and
+> your agent starts it again and gives you the link.
 
-Claude sends a link to a storyboard before it makes a video. Press **Make my video** to approve, then mark any changes
-on the review page.
+After the video is made, you can still change it. Pause anywhere and type what you want changed.
 
-In the video editor, you can still make edits.
+Press **Add screenshot** and your agent can "see" the moment you paused on. No more copy pasting screenshots into your
+terminal or agent :)
 
-Click on any scene and tell AI what you want to change.
+Press **Fix now** on a note and keep reviewing while your agent works on it.
 
-Click “Screenshot” and AI can “see” your scene. No more copy pasting screenshots into your terminal/agent :)
+This all runs on your own computer, using any AI agent and only its tokens. There are no expensive "credits".
 
-This all runs locally on your computer, consuming only tokens, using any AI agent. There are no expensive “credits”.
+Your own themes, music, your name and handle and your voice settings are under **Library** and **Connect and
+settings**; your week of posts and carousels is under **Brand Studio**.
 
-And every scene edit runs in PARALLEL - this means you can give feedback on one scene, let Claude/Agent edit it, while
-you’re providing feedback on another scene. Just this saves HOURS.
-
-![The review page: the video, a note box and a timeline of sections](docs/readme/editor.jpg)
-
-More prompts, effects, themes and settings: [docs/GUIDE.md](docs/GUIDE.md). For developers: [docs/REFERENCE.md](docs/REFERENCE.md).
+The full guide, with more prompts, is [docs/GUIDE.md](docs/GUIDE.md). The storyboard reference your agent works from is
+[docs/REFERENCE.md](docs/REFERENCE.md); the playbooks it follows are in [skills/](skills/).
 
 ## What's included
 
@@ -130,6 +147,9 @@ More prompts, effects, themes and settings: [docs/GUIDE.md](docs/GUIDE.md). For 
 | <img src="docs/readme/themes/lines-of-light.jpg" width="110" alt="lines-of-light"> | `lines-of-light` | Thin neon lines on near-black and deep teal haze, each with a red and blue echo. |
 | <img src="docs/readme/themes/psychedelic.jpg" width="110" alt="psychedelic"> | `psychedelic` | UV blacklight poster: AI-painted space sky and mushroom forest, dark navy letters with a neon cyan rim and magenta glow. |
 | <img src="docs/readme/themes/chalkboard.jpg" width="110" alt="chalkboard"> | `chalkboard` | Classroom blackboard: green slate, handwritten white chalk with yellow for emphasis, taped printouts marked up in chalk. |
+
+`blank` is a plain starting point for a theme of your own: press **New theme** on the **Library** page, or ask your
+agent ("make me a theme from minimal with my colours and the Sora font").
 
 **Effects**
 
@@ -182,63 +202,51 @@ More prompts, effects, themes and settings: [docs/GUIDE.md](docs/GUIDE.md). For 
 | **Sounds** | 29 sound effects, all synthesized |
 | **Pipeline** | Cut, find your face, plan, render, check. Local voice and transcription, so the default path costs nothing. |
 | **Your style** | Your colours, fonts and captions, remembered for every next video. |
-| **Writing and posting** | brand-brief, post-writer, post-grader, viral-hooks, repurpose, post-scheduler |
+| **Writing and posting** | content-coach, brand-brief, post-writer, post-grader, viral-hooks, repurpose, post-scheduler, personal-brand-os |
 
-Browse it all playing live on the dashboard.
+Browse it all playing live on the **Library** page of the web app. The **Gallery** page shows finished videos.
 
-### Project layout
+## Host it or make it your own
 
-```text
-contentskills/
-├── AGENTS.md            Instructions for every coding agent. CLAUDE.md and GEMINI.md just import it.
-├── skills/              The agent skills, one folder each with a SKILL.md (also linked as .claude/skills)
-│   ├── setup/             "setup blotato/contentskills": checks tools, runs npm run setup, opens the dashboard
-│   ├── make-video/        The video playbook: faceless videos, talking-head edits, storyboards, re-makes
-│   ├── quality-check/     Checks a finished video and keeps fixing it until it passes
-│   ├── generate/          Optional paid AI footage through kie.ai
-│   ├── personal-brand-os/ Weekly 7-day brand system, custom carousel styles + PNG renderer, and live 3-tab Brand Studio (`npm run studio`)
-│   └── content-coach/, brand-brief/, post-writer/, post-grader/,
-│       viral-hooks/, repurpose/, post-scheduler/    Writing and posting (posting goes through Blotato)
-├── pipeline/            The engine (Node and Python): cut, transcribe, find faces, voice, render,
-│   │                    combine, check, patch one section, undo. Every npm run command lives here.
-│   ├── storyboard/        The storyboard page you approve before anything renders
-│   ├── review/            The review page where you pause the video and mark changes
-│   └── draft/             The quick preview player
-├── library/             Everything that ends up on screen
-│   ├── themes/            One folder per look (15 themes): captions, text, effects,
-│   │                      transitions, D3 charts, Three.js 3D, Lottie, overlays and fonts.
-│   │                      BUILDING-A-THEME.md explains how to add one.
-│   ├── _shared/           Used by every theme: caption engine, placement and the app safe zone,
-│   │                      light and filter effects, signature effects, shader transitions,
-│   │                      sound effects, presenters (the mushroom narrator), common charts and 3D
-│   ├── ui/                Look-alike app screens: Claude, Instagram, reel kit
-│   ├── voiceover/         The free voices, with samples
-│   └── models/            Small on-device models for face detection and cutting you out of the background
-├── templates/           Reusable video structures (for example "compare-videos"), independent of the theme
-├── examples/            Two complete projects to learn from: faceless-ai-voice and talking-head
-├── dashboard/           The local web app: dashboard, My videos and the gallery (npm run link opens it)
-├── gallery/             Finished reels and the showcase sheet at the top of this page
-├── settings/            defaults.json, plus user.example.json as the template for your own settings
-├── style/               profile.example.json, the template for your look and learnt tastes
-├── docs/                GUIDE.md (for users) and REFERENCE.md (storyboard formats, every command)
-├── .claude-plugin/      Claude Code plugin and marketplace manifests
-├── plugin.json          Codex plugin manifest
-└── .grok-plugin/        Grok plugin manifest
-```
+For developers. Nobody needs this section to make videos.
 
-Created on your computer, never committed:
+The same code runs two ways:
+
+| | On your own computer | As a service for other people |
+| --- | --- | --- |
+| Started with | `npm start` | `npm run dev` on your computer; your own hosting in production |
+| Who uses it | One person, no sign-in | Many people, each with an account |
+| Database, files and sign-in | Built in, kept in `.data/` | [Supabase](https://supabase.com): Postgres, storage and accounts |
+| Job queue | Built in | Redis |
+| Making the video | In the same process | Render workers in containers |
+| You install | Node, FFmpeg, uv | The same, plus Docker and the Supabase CLI |
+
+**Try the service on your computer.** With Docker running and the [Supabase CLI](https://supabase.com/docs/guides/cli)
+installed:
 
 ```text
-├── projects/<name>/     One folder per video: storyboard.json, voice, renders, out/cut.mp4,
-│                        earlier versions (cut-v<n>.mp4) and final.mp4
-├── settings/user.json   Your name, handle and preferences (written during setup)
-├── style/profile.json   Your colours, fonts, captions and the notes Claude learnt from you
-└── .tools/              Downloaded by npm run setup: voice and transcription models,
-                         Python environments and a headless browser
+npm run setup -- --stack
+npm run dev
 ```
+
+You do not create a Supabase project or fill in any keys for this. Setup starts a Supabase of your own in Docker and
+writes the `.env` file itself; `npm run dev` starts Redis. Then open `http://localhost:3000` and create an account.
+
+**Put it in production.** You bring a Supabase project, a Redis, and somewhere to run four small Node services (the
+web app, the API, the server agents connect to and the live preview) and the render workers, which come as a Docker
+image. [docs/DEPLOYING.md](docs/DEPLOYING.md) is the step-by-step: the database, sign-in for people and for their
+agents, every setting, the worker's sandbox, and how to check it all works.
+
+**Ship it under your own name.** The code is MIT-licensed. The web app's name, colours and fonts, what agents are told
+the product is, the themes every user gets and the playbooks are a few files each:
+[the same guide lists them](docs/DEPLOYING.md#making-it-your-own). Billing, plans and an admin screen are not built
+in.
+
+How the code is organised, the rules it follows and how to test it are in [CONTRIBUTING.md](CONTRIBUTING.md). Agents
+working on the code read [AGENTS.md](AGENTS.md).
 
 ## License
 
-The code is licensed under the MIT License (`MIT`); see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). What it uses from other projects is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Fonts, models and other third-party files keep their own licences. The licence covers the code, not the videos you make
 with it, and it gives no rights in media you bring yourself.
