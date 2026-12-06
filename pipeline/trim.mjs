@@ -47,17 +47,18 @@ export function mover(ranges) {
     return r3(t - shift);
   };
 }
+const moveSpans = (spans, move) => spans.map(x => ({...x, start: move(x.start), end: move(x.end)})).filter(x => x.end - x.start > .05);
+
 /** Move a storyboard onto the new timeline (the same fields pipeline/trims.py moves). */
 export function moveStoryboard(sb, move) {
-  const span = x => ({...x, start: move(x.start), end: move(x.end)});
-  for (const k of ['overlays', 'captionTrack', 'zooms']) if (sb[k]) sb[k] = sb[k].map(span).filter(x => x.end - x.start > .05);
+  for (const k of ['overlays', 'captionTrack', 'zooms', 'voiceGains']) if (sb[k]) sb[k] = moveSpans(sb[k], move);
   for (const k of ['layouts', 'transitions', 'sounds']) if (sb[k]) sb[k] = sb[k].map(x => ({...x, at: move(x.at)}));
   for (const x of sb.effects ?? []) {
     const a = move(x.at), b = move(x.at + x.seconds); x.at = a; x.seconds = r3(b - a);
     if (x.props && 'seconds' in x.props) x.props.seconds = x.seconds;
   }
   sb.effects = (sb.effects ?? []).filter(x => x.seconds > .05);
-  if (sb.sections) sb.sections = sb.sections.map(span).filter(x => x.end - x.start > .05);
+  if (sb.sections) sb.sections = moveSpans(sb.sections, move);
   if (sb.footage?.duration) sb.footage.duration = move(sb.footage.duration);
   const m = sb.music;
   if (m?.parts) m.parts = m.parts.map(q => ({...q, at: move(q.at)}));      // the music's cue points move with the words they were set on
@@ -88,7 +89,8 @@ function rechunk(project, cut, move, ranges, storyboard, log) {
     });
     const gone = t => ranges.some(([a, b]) => t >= a && t < b);
     writeManifest(project, {fps, frames, size: [W, H], chunks: keys, cuts: [],      // transitions are already in the chunks' picture
-      sounds: (manifest.sounds ?? []).filter(x => !gone(x.at)).map(x => ({...x, at: move(x.at)})), storyboard, made: new Date().toISOString(), trimmed: true});
+      sounds: (manifest.sounds ?? []).filter(x => !gone(x.at)).map(x => ({...x, at: move(x.at)})),
+      voiceGains: moveSpans(manifest.voiceGains ?? [], move), storyboard, made: new Date().toISOString(), trimmed: true});
     log(`Rebuilt the record of out/cut.mp4 (${count} chunks): other sections can be changed on their own right away.`);
   } catch (error) {
     rmSync(join(root, 'projects', project, 'out', 'cut.manifest.json'), {force: true});
@@ -127,6 +129,12 @@ function moveHistory(project, move) {
 }
 
 export function trim(project, wanted, {make = false, log = console.log} = {}) {
+  const result = applyTrim(project, wanted, log);
+  if (make) makeAfterTrim(project);
+  return result;
+}
+
+function applyTrim(project, wanted, log) {
   const P = join(root, 'projects', project), E = join(P, 'edit'), edlFile = join(E, 'edl.json');
   if (!existsSync(edlFile)) throw Error(`projects/${project} has no edit/edl.json: trimming works on a cut made by npm run cut.`);
   const edl = JSON.parse(readFileSync(edlFile, 'utf8')), fps = edl.fps ?? 30, D = edl.duration.after;
@@ -208,16 +216,17 @@ export function trim(project, wanted, {make = false, log = console.log} = {}) {
     const fin = join(out, '.trimmed.mp4');
     run('ffmpeg', ['-v', 'error', '-y', '-i', cut, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', String(fps), '-c:v', 'libx264', '-crf', '14', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', fin], 'Trimming the video');
-    renameSync(fin, cut); log(`Trimmed out/cut.mp4 (${after.toFixed(2)} s). The full re-make is not run: ask for it when you want one.`);
+    renameSync(fin, cut); log(`Trimmed out/cut.mp4 (${after.toFixed(2)} s).`);
     rechunk(project, cut, move, ranges, JSON.parse(readFileSync(sbFile, 'utf8')), log);
   }
   moveNotes(project, log);
   moveHistory(project, move);
-  if (make) {
-    const r = spawnSync(process.execPath, [join(root, 'pipeline/make.mjs'), project, '--scale', '1'], {cwd: root, stdio: 'inherit'});
-    if (r.status !== 0) throw Error('The make failed: see out/make.log.');
-  }
   return {ranges, removed, before: D, after};
+}
+
+function makeAfterTrim(project) {
+  const r = spawnSync(process.execPath, [join(root, 'pipeline/make.mjs'), project, '--scale', '1'], {cwd: root, stdio: 'inherit'});
+  if (r.status !== 0) throw Error('The trim was applied, but the make failed. Retry only the make to avoid cutting the video again.');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) try {
@@ -238,6 +247,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) try {
     if (!told) { console.log(`Waiting for ${drawing.map(j => j.section).join(', ')} to finish splicing in…`); told = true; }
     await new Promise(r => setTimeout(r, 1500));
   }
-  await lockProject(project);
-  trim(project, wanted, {make: argv.includes('--make')});
+  const release = await lockProject(project);
+  try { trim(project, wanted); } finally { release(); }
+  if (argv.includes('--make')) makeAfterTrim(project);
 } catch (error) { console.error(error.message); process.exitCode = 1; }
