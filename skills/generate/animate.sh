@@ -11,7 +11,6 @@ set -euo pipefail
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 STILL="${1:?Usage: animate.sh <still.png> [motion] [model_key: pro|lite|2.5] [duration]}"
-SIDE="${STILL%.png}.json"
 MOTION="${2:-slow push in, subtle parallax, gentle morning light, no text}"
 MODEL_KEY="${3:-pro}"
 DUR="${4:-10}"   # Seedance 1.0 default is 10s
@@ -59,11 +58,11 @@ fi
 COST_CREDITS=$((CPS * DUR))
 COST_USD=$(python3 -c "print(f'{$COST_CREDITS/1000*5:.2f}')")
 
-# Pull the hosted still URL from the draft's sidecar
-STILL_URL=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("hosted_url",""))' "$SIDE" 2>/dev/null || true)
-if [ -z "$STILL_URL" ]; then echo "ERROR: no hosted_url in $SIDE"; exit 1; fi
+# The video model gets the still exactly as checked below: it is uploaded just before the job is sent (see "approved still").
 
-BASENAME="$(basename "${STILL%.png}")"
+BASENAME="$(basename "${STILL%.png}")_video"
+# The clip and its log get their own name: with the still's name, the clip's log (<name>.json) would replace the still's,
+# whose hosted_url is how the still is found again.
 MP4_PATH="${OUT_DIR}/${BASENAME}.mp4"
 
 # --- pre-animate QA: the clip inherits the still's dimensions, so each still must be EXACTLY 1080x1920 ---
@@ -111,6 +110,25 @@ else
   echo "WARN: could not read balance (continuing; kie.ai will still reject if short)."
 fi
 
+# --- approved still: send the model the file that passed the check above, byte for byte. The draft's hosted_url is the
+# picture before draft-image.sh fitted it to 1080x1920, and misses any change made to the still since. It goes through
+# kie.ai's documented file upload (https://docs.kie.ai/file-upload-api/quickstart): host kieai.redpandaai.co, the same API
+# key, free, and kie.ai deletes the file 24 hours after upload. The name carries a hash of the picture: kie.ai overwrites a
+# file of the same name and may serve the old one from its cache for a while, so an edited still gets a new name.
+# curl reads -F values as its own syntax (a "," ";" or quote in the path changes what it sends), so the path is quoted and
+# escaped and the other fields go as literal strings. Anything but an HTTP 200 reply with an https address stops here. ---
+STILL_HASH=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()[:12])' "$STILL")
+STILL_Q=${STILL//\\/\\\\}; STILL_Q=${STILL_Q//\"/\\\"}
+UPLOAD_NAME="$(basename "${STILL%.png}" | tr -c 'A-Za-z0-9._\n-' '_')-${STILL_HASH}.png"
+UPLOAD=$(curl -sS -w '\n%{http_code}' -X POST "https://kieai.redpandaai.co/api/file-stream-upload" -H "Authorization: Bearer ${KIE_API_KEY}" \
+  -F "file=@\"${STILL_Q}\";type=image/png" --form-string "uploadPath=contentskills/stills" --form-string "fileName=${UPLOAD_NAME}") || UPLOAD=""
+UPLOAD_HTTP=${UPLOAD##*$'\n'}; UPLOAD_BODY=${UPLOAD%$'\n'*}
+STILL_URL=$(printf '%s' "$UPLOAD_BODY" | python3 -c 'import json,sys
+d=json.load(sys.stdin); u=(d.get("data") or {}).get("downloadUrl")
+print(u if (d.get("success") is True or d.get("code") == 200) and isinstance(u, str) and u.startswith("https://") else "")' 2>/dev/null || true)
+if [ "$UPLOAD_HTTP" != "200" ] || [ -z "$STILL_URL" ]; then echo "STOP: could not upload the still to kie.ai (HTTP ${UPLOAD_HTTP:-none}). Nothing was spent."; echo "$UPLOAD_BODY"; exit 1; fi
+echo "Uploaded the approved still: $STILL_URL"
+
 echo "Animating $BASENAME  ($MODEL, ${RES}, ${DUR}s = ${COST_CREDITS} credits ~\$${COST_USD}) ..."
 
 # --- request body: field names differ by family ---
@@ -138,9 +156,18 @@ CREATE=$(curl -s -X POST "https://api.kie.ai/api/v1/jobs/createTask" \
   -H "Authorization: Bearer ${KIE_API_KEY}" -H "Content-Type: application/json" -d "$REQ")
 TASK_ID=$(printf '%s' "$CREATE" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("data",{}).get("taskId",""))' 2>/dev/null || true)
 if [ -z "$TASK_ID" ]; then echo "Create failed:"; echo "$CREATE"; exit 1; fi
+# kie.ai takes the credits once it accepts the job: record it now, at the quote, so the budget gate counts it even if this
+# script stops before the clip is saved. Settled below (ledger.py).
+LEDGER="${OUT_DIR}/ledger.json"
+LEDGER_FAILED=""      # set when the ledger could not record this job: the run then ends with ACCOUNTING ERROR, not DONE
+ledger() { python3 "$SKILL_DIR/ledger.py" "$@" >/dev/null || { LEDGER_FAILED=1; echo "ACCOUNTING ERROR: could not update the ledger ($LEDGER) for task $TASK_ID." >&2; }; }
+# A job kie.ai accepted and this script then lost track of ends the run with exit 1. If the ledger does not hold it
+# either, the next budget check would miss it: that ends with ACCOUNTING ERROR and exit 3, as a saved result does.
+lost() { if [ -n "$LEDGER_FAILED" ]; then echo "ACCOUNTING ERROR: kie.ai accepted task $TASK_ID, but it is not recorded correctly in $LEDGER. Add or settle it by hand (ledger.py) before any other paid run."; exit 3; fi; exit 1; }
+ledger submit "$LEDGER" "$TASK_ID" "$MODEL" video "$COST_CREDITS" "$BASENAME"
 echo "taskId: $TASK_ID  — polling every 15s (video takes longer) ..."
 
-URL=""
+URL=""; ACTUAL=""
 for i in $(seq 1 40); do
   sleep 15
   Q=$(curl -s "https://api.kie.ai/api/v1/jobs/recordInfo?taskId=${TASK_ID}" -H "Authorization: Bearer ${KIE_API_KEY}")
@@ -149,14 +176,16 @@ for i in $(seq 1 40); do
   if [ "$STATE" = "success" ]; then
     URL=$(printf '%s' "$Q" | python3 -c 'import json,sys;d=json.load(sys.stdin);rj=d["data"].get("resultJson") or "{}";import json as j;r=j.loads(rj) if isinstance(rj,str) else rj;u=r.get("resultUrls") or r.get("resultUrl") or [];print(u[0] if isinstance(u,list) and u else (u if isinstance(u,str) else ""))' 2>/dev/null || true)
     ACTUAL=$(printf '%s' "$Q" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("data",{}).get("creditsConsumed",""))' 2>/dev/null || true)
+    ledger settle "$LEDGER" "$TASK_ID" done "$ACTUAL"
     break
   fi
-  if [ "$STATE" = "fail" ]; then echo "Generation failed:"; echo "$Q"; exit 1; fi
+  if [ "$STATE" = "fail" ]; then ledger settle "$LEDGER" "$TASK_ID" failed; echo "Generation failed (kie.ai gives its credits back):"; echo "$Q"; exit 1; fi
 done
-if [ -z "$URL" ]; then echo "No result URL (timed out)."; exit 1; fi
+if [ -z "$URL" ] && [ "$STATE" = "success" ]; then echo "The clip is made and paid for, but its address could not be read. Find it under task $TASK_ID at https://kie.ai/logs:"; echo "$Q"; lost; fi
+if [ -z "$URL" ]; then echo "No result yet (stopped polling). Until it is settled the job counts at its quoted cost: look up task $TASK_ID at https://kie.ai/logs."; lost; fi
 
 echo "Downloading -> $MP4_PATH"
-curl -s -L "$URL" -o "$MP4_PATH"
+curl -s -L "$URL" -o "$MP4_PATH" || { echo "The download failed. The clip is made and paid for: download it from $URL"; lost; }
 
 # actual billed credits if kie reported them, else the quote
 BILLED="$COST_CREDITS"
@@ -172,12 +201,8 @@ pathlib.Path(mp4).with_suffix(".json").write_text(json.dumps({
  "model":model,"type":"video","prompt":prompt,"preset":"pov",
  "source_still_url":still,"params":{"resolution":res,"duration":int(dur)},
  "hosted_url":url,"cost_credits":cc,"cost_usd":cu,"created":iso},indent=2))
-lp=pathlib.Path(ledger)
-data=json.loads(lp.read_text()) if lp.exists() and lp.read_text().strip() else []
-data.append({"timestamp":iso,"model":model,"type":"video","cost_credits":cc,"cost_usd":cu,"description":base})
-lp.write_text(json.dumps(data,indent=2))
-print(f"LEDGER_TOTAL_USD={sum(x.get('cost_usd',0) for x in data):.2f}  ENTRIES={len(data)}")
 PY
+python3 "$SKILL_DIR/ledger.py" total "$LEDGER" || true      # the ledger already has this job (ledger.py, when kie.ai accepted it)
 
 echo "SAVED=$MP4_PATH"
 echo "QUOTED=${COST_CREDITS} credits (~\$${COST_USD})"
@@ -198,4 +223,7 @@ fi
 if command -v ffmpeg >/dev/null 2>&1; then
   ffmpeg -y -v error -i "$MP4_PATH" -frames:v 1 "${MP4_PATH%.mp4}_frame.png" && echo "FRAME=${MP4_PATH%.mp4}_frame.png"
 fi
+# A paid job missing from the ledger would let the next budget check see less spend than there was: the result is saved,
+# but the run does not end as a success.
+if [ -n "$LEDGER_FAILED" ]; then echo "ACCOUNTING ERROR: the result is saved, but task $TASK_ID is not recorded correctly in $LEDGER. Add or settle it by hand (ledger.py) before any other paid run."; exit 3; fi
 echo "DONE"

@@ -47,21 +47,33 @@ export function mover(ranges) {
     return r3(t - shift);
   };
 }
+const moveSpans = (spans, move) => spans.map(x => ({...x, start: move(x.start), end: move(x.end)})).filter(x => x.end - x.start > .05);
+
 /** Move a storyboard onto the new timeline (the same fields pipeline/trims.py moves). */
 export function moveStoryboard(sb, move) {
-  const span = x => ({...x, start: move(x.start), end: move(x.end)});
-  for (const k of ['overlays', 'captionTrack', 'zooms']) if (sb[k]) sb[k] = sb[k].map(span).filter(x => x.end - x.start > .05);
+  for (const k of ['overlays', 'captionTrack', 'zooms', 'voiceGains']) if (sb[k]) sb[k] = moveSpans(sb[k], move);
   for (const k of ['layouts', 'transitions', 'sounds']) if (sb[k]) sb[k] = sb[k].map(x => ({...x, at: move(x.at)}));
   for (const x of sb.effects ?? []) {
     const a = move(x.at), b = move(x.at + x.seconds); x.at = a; x.seconds = r3(b - a);
     if (x.props && 'seconds' in x.props) x.props.seconds = x.seconds;
   }
   sb.effects = (sb.effects ?? []).filter(x => x.seconds > .05);
-  if (sb.sections) sb.sections = sb.sections.map(span).filter(x => x.end - x.start > .05);
+  if (sb.sections) sb.sections = moveSpans(sb.sections, move);
   if (sb.footage?.duration) sb.footage.duration = move(sb.footage.duration);
   const m = sb.music;
   if (m?.parts) m.parts = m.parts.map(q => ({...q, at: move(q.at)}));      // the music's cue points move with the words they were set on
   if (m?.drops) m.drops = m.drops.map(([a, b]) => [move(a), move(b)]).filter(([a, b]) => b - a > .05);
+  return sb;
+}
+/** Word-numbered caption marks ("emphasis", "captionBreaks") onto the words a trim left. `dropped`: the numbers of the
+ *  words it took out. A word's number goes down by the dropped words before it; emphasis on a dropped word goes, and a
+ *  phrase break on one moves to the next word that is kept (the same moves as renumber_words in pipeline/trims.py). */
+export function renumberWords(sb, dropped) {
+  if (!dropped?.length) return sb;
+  const gone = new Set(dropped), shift = i => i - dropped.filter(d => d < i).length;
+  if (Array.isArray(sb.emphasis)) sb.emphasis = sb.emphasis.filter(i => !gone.has(i)).map(shift);
+  else if (sb.emphasis && typeof sb.emphasis === 'object') sb.emphasis = Object.fromEntries(Object.entries(sb.emphasis).filter(([i]) => !gone.has(Number(i))).map(([i, level]) => [shift(Number(i)), level]));
+  if (Array.isArray(sb.captionBreaks)) sb.captionBreaks = [...new Set(sb.captionBreaks.map(shift))].sort((a, b) => a - b);
   return sb;
 }
 
@@ -88,7 +100,8 @@ function rechunk(project, cut, move, ranges, storyboard, log) {
     });
     const gone = t => ranges.some(([a, b]) => t >= a && t < b);
     writeManifest(project, {fps, frames, size: [W, H], chunks: keys, cuts: [],      // transitions are already in the chunks' picture
-      sounds: (manifest.sounds ?? []).filter(x => !gone(x.at)).map(x => ({...x, at: move(x.at)})), storyboard, made: new Date().toISOString(), trimmed: true});
+      sounds: (manifest.sounds ?? []).filter(x => !gone(x.at)).map(x => ({...x, at: move(x.at)})),
+      voiceGains: moveSpans(manifest.voiceGains ?? [], move), storyboard, made: new Date().toISOString(), trimmed: true});
     log(`Rebuilt the record of out/cut.mp4 (${count} chunks): other sections can be changed on their own right away.`);
   } catch (error) {
     rmSync(join(root, 'projects', project, 'out', 'cut.manifest.json'), {force: true});
@@ -98,6 +111,8 @@ function rechunk(project, cut, move, ranges, storyboard, log) {
 
 /** The trim rounds so far (edit/trims.json). */
 export const trimRounds = project => { try { return JSON.parse(readFileSync(join(root, 'projects', project, 'edit', 'trims.json'), 'utf8')).rounds ?? []; } catch { return []; } };
+/** The numbers of the words each trim round took out (edit/trims.json "words"; null for a round recorded before it was kept). */
+export const trimWords = project => { try { return JSON.parse(readFileSync(join(root, 'projects', project, 'edit', 'trims.json'), 'utf8')).words ?? []; } catch { return []; } };
 /** Move a note's times from the timeline after `round` trims onto the current one. A note keeps the round it is on ("round"). */
 export function onCurrentTimeline(mark, rounds) {
   const from = Number.isInteger(mark.round) ? mark.round : rounds.length - 1;
@@ -121,12 +136,18 @@ function moveHistory(project, move) {
     const ef = join(dir, id, 'entry.json'), mf = join(dir, id, 'manifest.json');
     try {
       const e = JSON.parse(readFileSync(ef, 'utf8')); writeFileSync(ef, JSON.stringify({...e, start: move(e.start), end: move(e.end)}, null, 1) + '\n');
-      const m = JSON.parse(readFileSync(mf, 'utf8')); if (m.storyboard) { m.storyboard = moveStoryboard(m.storyboard, move); writeFileSync(mf, JSON.stringify(m) + '\n'); }
+      const m = JSON.parse(readFileSync(mf, 'utf8')); if (m.storyboard) { m.storyboard = renumberWords(moveStoryboard(m.storyboard, move), trimWords(project).at(-1)); writeFileSync(mf, JSON.stringify(m) + '\n'); }
     } catch {}
   }
 }
 
 export function trim(project, wanted, {make = false, log = console.log} = {}) {
+  const result = applyTrim(project, wanted, log);
+  if (make) makeAfterTrim(project);
+  return result;
+}
+
+function applyTrim(project, wanted, log) {
   const P = join(root, 'projects', project), E = join(P, 'edit'), edlFile = join(E, 'edl.json');
   if (!existsSync(edlFile)) throw Error(`projects/${project} has no edit/edl.json: trimming works on a cut made by npm run cut.`);
   const edl = JSON.parse(readFileSync(edlFile, 'utf8')), fps = edl.fps ?? 30, D = edl.duration.after;
@@ -155,7 +176,8 @@ export function trim(project, wanted, {make = false, log = console.log} = {}) {
   // 2. words and the edit decision list
   const move = mover(ranges), inside = (a, b) => ranges.reduce((s, [x, y]) => s + Math.max(0, Math.min(b, y) - Math.max(a, x)), 0);
   const wf = join(E, 'words.json'), wd = JSON.parse(readFileSync(wf, 'utf8')), words = wd.words ?? wd;
-  const kept = words.filter(w => inside(w.start, w.end) < .5 * Math.max(.01, w.end - w.start)).map(w => ({...w, start: move(w.start), end: Math.max(move(w.end), move(w.start) + .02)}));
+  const keeps = w => inside(w.start, w.end) < .5 * Math.max(.01, w.end - w.start), dropped = words.flatMap((w, i) => keeps(w) ? [] : [i]);
+  const kept = words.filter(keeps).map(w => ({...w, start: move(w.start), end: Math.max(move(w.end), move(w.start) + .02)}));
   const gone = words.length - kept.length, after = r3(D - removed);
   writeFileSync(wf, JSON.stringify(Array.isArray(wd) ? kept : {...wd, duration: after, words: kept}, null, 1) + '\n');
   const segments = [];
@@ -170,13 +192,15 @@ export function trim(project, wanted, {make = false, log = console.log} = {}) {
   writeFileSync(edlFile, JSON.stringify(edl, null, 1) + '\n');
 
   // 3. the storyboard
-  const tf = join(E, 'trims.json'), rounds = existsSync(tf) ? JSON.parse(readFileSync(tf, 'utf8')).rounds : [];
-  rounds.push(ranges); writeFileSync(tf, JSON.stringify({note: 'Stretches cut from the video in the editor, one list per round, each on the timeline left by the rounds before it (pipeline/trim.mjs).', rounds}, null, 1) + '\n');
+  const tf = join(E, 'trims.json'), recorded = existsSync(tf) ? JSON.parse(readFileSync(tf, 'utf8')) : {}, rounds = recorded.rounds ?? [];
+  const removedWords = [...(recorded.words ?? [])]; while (removedWords.length < rounds.length) removedWords.push(null);
+  rounds.push(ranges); removedWords.push(dropped);
+  writeFileSync(tf, JSON.stringify({note: 'Stretches cut from the video in the editor, one list per round, each on the timeline left by the rounds before it (pipeline/trim.mjs). "words": the numbers of the words each round took out, for word-numbered marks (emphasis, captionBreaks).', rounds, words: removedWords}, null, 1) + '\n');
   const gen = join(P, 'build-storyboard.py'), sbFile = join(P, 'storyboard.json');
   if (existsSync(gen) && readFileSync(gen, 'utf8').includes('apply_trims')) { log(run(effectsPython(), [gen], 'Re-running build-storyboard.py').stdout.trim()); }
   else {
     if (existsSync(gen)) log(`Note: build-storyboard.py does not call apply_trims (pipeline/trims.py), so re-running it would undo this trim. storyboard.json was moved directly.`);
-    writeFileSync(sbFile, JSON.stringify(moveStoryboard(JSON.parse(readFileSync(sbFile, 'utf8')), move), null, 1) + '\n');
+    writeFileSync(sbFile, JSON.stringify(renumberWords(moveStoryboard(JSON.parse(readFileSync(sbFile, 'utf8')), move), dropped), null, 1) + '\n');
   }
   log(`Cut ${D.toFixed(2)} s -> ${after.toFixed(2)} s${gone ? `; ${gone} word(s) removed with the trim` : ''}.`);
 
@@ -208,16 +232,17 @@ export function trim(project, wanted, {make = false, log = console.log} = {}) {
     const fin = join(out, '.trimmed.mp4');
     run('ffmpeg', ['-v', 'error', '-y', '-i', cut, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', String(fps), '-c:v', 'libx264', '-crf', '14', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', fin], 'Trimming the video');
-    renameSync(fin, cut); log(`Trimmed out/cut.mp4 (${after.toFixed(2)} s). The full re-make is not run: ask for it when you want one.`);
+    renameSync(fin, cut); log(`Trimmed out/cut.mp4 (${after.toFixed(2)} s).`);
     rechunk(project, cut, move, ranges, JSON.parse(readFileSync(sbFile, 'utf8')), log);
   }
   moveNotes(project, log);
   moveHistory(project, move);
-  if (make) {
-    const r = spawnSync(process.execPath, [join(root, 'pipeline/make.mjs'), project, '--scale', '1'], {cwd: root, stdio: 'inherit'});
-    if (r.status !== 0) throw Error('The make failed: see out/make.log.');
-  }
   return {ranges, removed, before: D, after};
+}
+
+function makeAfterTrim(project) {
+  const r = spawnSync(process.execPath, [join(root, 'pipeline/make.mjs'), project, '--scale', '1'], {cwd: root, stdio: 'inherit'});
+  if (r.status !== 0) throw Error('The trim was applied, but the make failed. Retry only the make to avoid cutting the video again.');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) try {
@@ -238,6 +263,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) try {
     if (!told) { console.log(`Waiting for ${drawing.map(j => j.section).join(', ')} to finish splicing in…`); told = true; }
     await new Promise(r => setTimeout(r, 1500));
   }
-  await lockProject(project);
-  trim(project, wanted, {make: argv.includes('--make')});
+  const release = await lockProject(project);
+  try { trim(project, wanted); } finally { release(); }
+  if (argv.includes('--make')) makeAfterTrim(project);
 } catch (error) { console.error(error.message); process.exitCode = 1; }

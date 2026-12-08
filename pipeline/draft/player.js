@@ -23,12 +23,10 @@ if (!project) {
   const projects = await (await fetch('/api/projects')).json();
   $('title').textContent = 'Rough drafts';
   $('note').textContent = projects.length ? 'Pick a project to play its storyboard.' : 'No projects yet. Create projects/<name>/storyboard.json.';
-  $('review').href = '/pipeline/review/';
   for (const id of ['play', 'scrub', 'time', 'cuts']) $(id).hidden = true;
   $('shots').replaceWith(el('div', {className: 'projects'}, ...projects.map(p => el('a', {href: `?project=${p.name}`}, p.title || p.name, el('span', {}, p.error ? `Cannot read: ${p.error}` : p.footage ? `Footage, ${p.duration.toFixed(1)}s, ${p.graphics} graphics · projects/${p.name}/` : `${p.usable} of ${p.shots} shots have a usable piece · projects/${p.name}/`)))));
 } else {
   if (renderMode) document.body.classList.add('render');
-  $('review').href = `/pipeline/review/?project=${project}`;
   const storyboard = await (await fetch(`/projects/${project}/storyboard.json`, {cache: 'no-store'})).json();
   if (storyboard.footage) await (await import('./footage.js')).run({project, storyboard, renderMode, embed});   // recorded clip + graphics
   else {
@@ -71,7 +69,8 @@ if (!project) {
       if (piece.background && className === 'visual') host.style.background = piece.background;
       // a theme's ambient layer (kit sets el.__ambient) keeps moving on the shot's own clock, past the piece's duration
       const amb = () => host.__ambient ?? host.querySelector('*')?.__ambient;
-      return local => { piece.seek(piece.loops ? local % piece.duration : Math.min(local, piece.duration)); amb()?.(local); };
+      // a "live" piece (meta.live: its timing props are read on the shot's clock) keeps running past its duration, as in footage
+      return local => { piece.seek(piece.meta?.live ? local : piece.loops ? local % piece.duration : Math.min(local, piece.duration)); amb()?.(local); };
     };
     const background = await slot('bg', shot.background);
     // a full-frame transparent graphic over the background (a theme's overlay/panel piece at its real size)
@@ -145,11 +144,13 @@ if (!project) {
       layer.style.transform = '';
       const r = document.createRange(); r.selectNodeContents(captions.box); const b = r.getBoundingClientRect(), f = frame.getBoundingClientRect(), k = timeline.format.width / f.width;
       if (b.height > 0) {
-        // inside the app safe zone (safe-zone.json): below y `split` the right edge is `rightLow` (the app's buttons), so
-        // centre the caption in that lane (x 35-945: centre 490) and shrink it if it is wider than the lane less 50 px
+        // inside the app safe zone (safe-zone.json): below y `split` the right edge is `rightLow` (the app's buttons). Centre
+        // the caption on the frame, as a viewer expects, and move it left only as far as a wide one needs to clear the
+        // buttons; shrink it if it is wider than the lane (x 35-945) less 50 px
         const left = (b.left - f.left) * k, right = (b.right - f.left) * k, bottom = (b.bottom - f.top) * k, sc = Math.min(1, (SAFE.rightLow - SAFE.left - 50) / Math.max(1, right - left));
+        const half = sc * (right - left) / 2, cx = Math.max(SAFE.left + 25 + half, Math.min(timeline.format.width / 2, SAFE.rightLow - 25 - half));
         layer.style.transformOrigin = '0 0';
-        layer.style.transform = `translate(${((SAFE.left + SAFE.rightLow) / 2 - sc * (left + right) / 2).toFixed(1)}px, ${(storyboard.captionAt - sc * bottom).toFixed(1)}px) scale(${sc.toFixed(4)})`;
+        layer.style.transform = `translate(${(cx - sc * (left + right) / 2).toFixed(1)}px, ${(storyboard.captionAt - sc * bottom).toFixed(1)}px) scale(${sc.toFixed(4)})`;
       }
     } else if (captions.box && storyboard.captionPlacement !== 'fixed') {
       layer.style.transform = '';
