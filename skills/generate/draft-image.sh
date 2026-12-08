@@ -34,6 +34,9 @@ if [ -z "$TASK_ID" ]; then echo "Create failed:"; echo "$CREATE"; exit 1; fi
 LEDGER="${OUT_DIR}/ledger.json"
 LEDGER_FAILED=""      # set when the ledger could not record this job: the run then ends with ACCOUNTING ERROR, not DONE
 ledger() { python3 "$SKILL_DIR/ledger.py" "$@" >/dev/null || { LEDGER_FAILED=1; echo "ACCOUNTING ERROR: could not update the ledger ($LEDGER) for task $TASK_ID." >&2; }; }
+# A job kie.ai accepted and this script then lost track of ends the run with exit 1. If the ledger does not hold it
+# either, the next budget check would miss it: that ends with ACCOUNTING ERROR and exit 3, as a saved result does.
+lost() { if [ -n "$LEDGER_FAILED" ]; then echo "ACCOUNTING ERROR: kie.ai accepted task $TASK_ID, but it is not recorded correctly in $LEDGER. Add or settle it by hand (ledger.py) before any other paid run."; exit 3; fi; exit 1; }
 ledger submit "$LEDGER" "$TASK_ID" "$MODEL" image 10 "$BASENAME"
 echo "taskId: $TASK_ID  — polling every 12s ..."
 
@@ -51,11 +54,11 @@ for i in $(seq 1 30); do
   fi
   if [ "$STATE" = "fail" ]; then ledger settle "$LEDGER" "$TASK_ID" failed; echo "Generation failed (kie.ai gives its credits back):"; echo "$Q"; exit 1; fi
 done
-if [ -z "$URL" ] && [ "$STATE" = "success" ]; then echo "The job finished, but its result address could not be read. Find it under task $TASK_ID at https://kie.ai/logs:"; echo "$Q"; exit 1; fi
-if [ -z "$URL" ]; then echo "No result yet (stopped polling). The job stays in the ledger at its quoted cost until settled: look up task $TASK_ID at https://kie.ai/logs."; exit 1; fi
+if [ -z "$URL" ] && [ "$STATE" = "success" ]; then echo "The job finished, but its result address could not be read. Find it under task $TASK_ID at https://kie.ai/logs:"; echo "$Q"; lost; fi
+if [ -z "$URL" ]; then echo "No result yet (stopped polling). Until it is settled the job counts at its quoted cost: look up task $TASK_ID at https://kie.ai/logs."; lost; fi
 
 echo "Downloading -> $IMG_PATH"
-curl -s -L "$URL" -o "$IMG_PATH" || { echo "The download failed. The still is made and paid for: download it from $URL"; exit 1; }
+curl -s -L "$URL" -o "$IMG_PATH" || { echo "The download failed. The still is made and paid for: download it from $URL"; lost; }
 
 # Draft at 2K for detail, then fit to EXACTLY 1080x1920 (9:16) with scale-to-cover + centre crop
 # (no distortion; non-9:16 sources are cropped, never squashed). Cross-platform: ffmpeg, else sips,
