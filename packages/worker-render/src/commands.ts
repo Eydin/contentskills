@@ -21,6 +21,13 @@ export interface PipelineCommand {
 /** Where a theme trial's script is written in the project, one spoken line per shot. */
 export const TRIAL_SCRIPT = 'trial-script.txt';
 
+/**
+ * The jobs that take seconds and little of the machine: pictures of a storyboard, a look at a page, a small change to
+ * what is already made. On one computer they have a line of their own, so they never wait behind a video being made.
+ */
+const QUICK_KINDS: ReadonlySet<JobKind> = new Set<JobKind>(['stills', 'sketch', 'frames', 'footage', 'pace', 'undo', 'trim', 'clip', 'example', 'template', 'carousel']);
+export const isQuickKind = (kind: JobKind) => QUICK_KINDS.has(kind);
+
 export function commandsFor(kind: JobKind, context: { project: string; input: Record<string, unknown>; theme: string | null }): PipelineCommand[] {
   const { project } = context;
   const inProject = (path: string) => `projects/${project}/${path}`;
@@ -57,14 +64,14 @@ export function commandsFor(kind: JobKind, context: { project: string; input: Re
       // py.mjs runs a pipeline Python script in the pipeline's own environment.
       return [{ label: 'Measuring the pacing', script: 'py.mjs', args: ['pipeline/pace.py', inProject(String(context.input.file))] }];
     case 'cut': {
-      const { raw, list, drop, keep, relevel } = context.input as { raw: string; list?: boolean; drop?: string; keep?: string; relevel?: boolean };
+      const { raw, list, drop, keep, sounds, relevel } = context.input as { raw: string; list?: boolean; drop?: string; keep?: string; sounds?: string; relevel?: boolean };
       const dials = [...flag('--gap', context.input.gap), ...flag('--pad-end', context.input.padEnd), ...flag('--pad-in', context.input.padIn), ...flag('--pad-out', context.input.padOut), ...flag('--tight', context.input.tight), ...flag('--lufs', context.input.lufs)];
       if (relevel) return [{ label: 'Levelling the sound of the cut', script: 'cut.mjs', args: [project, '--relevel', ...flag('--lufs', context.input.lufs)] }];
       return [
         {
           label: list ? 'Listing what would be cut' : 'Cutting the take',
           script: 'cut.mjs',
-          args: [project, inProject(raw), ...(list ? ['--list'] : []), ...dials, ...(drop ? ['--drop', drop] : []), ...(keep ? ['--keep', keep] : [])],
+          args: [project, inProject(raw), ...(list ? ['--list'] : []), ...dials, ...(drop ? ['--drop', drop] : []), ...(keep ? ['--keep', keep] : []), ...(sounds ? ['--sounds', sounds] : [])],
         },
       ];
     }

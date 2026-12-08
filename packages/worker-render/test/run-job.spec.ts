@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PipelineCommand } from '../src/commands';
 import { pipelineEnv, type RunCommand } from '../src/run-command';
 import { commandsFor } from '../src/commands';
-import { runJob, type JobDeps } from '../src/run-job';
+import { runJob, timingsReport, type JobDeps } from '../src/run-job';
 
 const USER = '7b0b6a7e-5d1c-4a0e-9a53-0d6c3a1f2b10';
 let db: Db;
@@ -119,6 +119,21 @@ describe('a render job', () => {
     const files = await db.selectFrom('files').select(['path', 'role']).where('project_id', '=', projectId).orderBy('path').execute();
     expect(files).toEqual([{ path: 'assets/photo.jpg', role: 'upload' }, { path: 'out/review/01-hook.jpg', role: 'output' }]);
     expect(storage.keys().some((key) => key.includes('.cache') || key.includes('.make.lock') || key.endsWith('storyboard.json'))).toBe(false);
+  });
+
+  it('ends the log with how long each step took, only where that is asked for', async () => {
+    behaviour = () => 0;
+    const plain = await queueJob('stills');
+    await runJob(deps(), plain);
+    expect((await jobRow(plain)).log).not.toContain('— Timings');
+
+    const timed = await queueJob('stills');
+    await runJob({ ...deps(), timings: true }, timed);
+    const lines = (await jobRow(timed)).log!.split('— Timings\n')[1]!.trimEnd().split('\n').map((line) => line.trim().replace(/^[\d.]+ s {2}/, ''));
+    // The wait, the worker's own steps and the stage the pipeline announced ("— Combine"), in order.
+    expect(lines).toEqual(['waited in line', 'Getting the project ready', expect.any(String), 'Combine', 'Saving what was made', 'in all']);
+
+    expect(timingsReport([{ name: 'Narrate', at: 1000 }, { name: 'Combine', at: 3500 }], 9500, 250)).toBe('\n— Timings\n   0.3 s  waited in line\n   2.5 s  Narrate\n   6.0 s  Combine\n   8.5 s  in all\n');
   });
 
   it('draws the user’s own theme: the parent’s pieces with their colours, gone again afterwards', async () => {
@@ -503,6 +518,20 @@ describe('several jobs asked of one video', () => {
     expect((await jobRow(waits)).status).toBe('queued');
     await db.updateTable('jobs').set({ status: 'failed' }).where('id', 'in', [running, waits]).execute();
   });
+
+  it('where jobs run in several lines, hands the next one waiting to its own line instead of running it here', async () => {
+    behaviour = () => 0;
+    const first = await queueJob('stills');
+    const waiting = (await db.insertInto('jobs').values({ owner_id: USER, project_id: projectId, kind: 'make', revision: (await jobRow(first)).revision, input: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
+    ran = [];
+    const handed: string[] = [];
+
+    await runJob({ ...deps(), handOff: async (jobId) => void handed.push(jobId) }, first);
+    expect(ran).toHaveLength(1);
+    expect(handed).toEqual([waiting]);
+    expect((await jobRow(waiting)).status).toBe('queued');
+    await db.updateTable('jobs').set({ status: 'failed' }).where('id', '=', waiting).execute();
+  });
 });
 
 describe('what each job runs', () => {
@@ -510,7 +539,7 @@ describe('what each job runs', () => {
 
   it('passes the open-source commands’ own flags, and only as separate arguments', () => {
     expect(run('make', { noCache: true, qaWarn: true, scale: 0.5 })).toEqual(['make.mjs video --scale 0.5 --qa-warn --no-cache']);
-    expect(run('cut', { raw: 'raw/take.mp4', gap: 0.2, padEnd: 0.3, tight: 70, lufs: -16, drop: '12-15' })).toEqual(['cut.mjs video projects/video/raw/take.mp4 --gap 0.2 --pad-end 0.3 --tight 70 --lufs -16 --drop 12-15']);
+    expect(run('cut', { raw: 'raw/take.mp4', gap: 0.2, padEnd: 0.3, tight: 70, lufs: -16, drop: '12-15', sounds: '12.3-12.9,40-40.6' })).toEqual(['cut.mjs video projects/video/raw/take.mp4 --gap 0.2 --pad-end 0.3 --tight 70 --lufs -16 --drop 12-15 --sounds 12.3-12.9,40-40.6']);
     expect(run('cut', { relevel: true, lufs: -14 })).toEqual(['cut.mjs video --relevel --lufs -14']);
     expect(run('footage', { uncut: true, video: 'raw/edited.mp4' })).toEqual(['footage.mjs video projects/video/raw/edited.mp4 --theme glass --uncut']);
     expect(run('voice', { recording: 'voice/take.wav', shots: ['hook', 'two'], accept: ['three'], list: true })).toEqual(['voice.mjs video --from projects/video/voice/take.wav --shot hook,two --accept three --list']);

@@ -90,6 +90,10 @@ be two projects: for example one shared sign-in for several products.
   `library` (public: the built-in library's preview clips and sounds). Every table has row level security on with no
   policies, so nothing reaches them through Supabase's public API: only the API, the preview and the workers do, over
   their own database connection.
+- **Upload size.** A hosted Supabase project refuses any file over 50 MB until you raise its own limit, whatever the
+  bucket allows: in the dashboard, Storage → Settings → "Global file size limit", set it to 2 GB to match the `media`
+  bucket (this needs a paid plan; the free plan stops at 50 MB). Until then a longer take cannot be uploaded and a
+  job fails when it saves a cut or a finished video over 50 MB.
 - **Sign-in.** Turn on email sign-up, and set the site URL to your web app's address.
 - **Agents signing in.** Turn on Supabase Auth's OAuth 2.1 server, with dynamic client registration allowed and the
   authorization path `/oauth/consent` (a page of the web app). `[auth.oauth_server]` in `supabase/config.toml` shows
@@ -97,7 +101,9 @@ be two projects: for example one shared sign-in for several products.
 
 ### 2. Redis
 
-Any Redis that BullMQ can use. Give its address as `REDIS_URL` to the API and to every worker.
+Any Redis that BullMQ can use. Give its address as `REDIS_URL` to the API and to every worker. If it serves `rediss://`
+with a self-signed certificate (Heroku Key-Value Store does), also set `REDIS_TLS_REJECT_UNAUTHORIZED=false` on both:
+the connection stays encrypted, but the server's certificate is not verified.
 
 ### 3. Addresses
 
@@ -113,11 +119,11 @@ not read `.env` (the web app does, when the file is there).
 
 | Service | Must have | Also reads |
 | --- | --- | --- |
-| API | `SUPABASE_AUTH_URL`, `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `WEB_URL`, `PREVIEW_URL`, `PREVIEW_SECRET`, `SECRETS_KEY`, `LIBRARY_ASSETS_URL`, `ALLOW_CUSTOM_CODE`, `ALLOW_THEME_PYTHON`, `TRUST_PROXY`, `API_PORT` |
+| API | `SUPABASE_AUTH_URL`, `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `WEB_URL`, `PREVIEW_URL`, `PREVIEW_SECRET`, `SECRETS_KEY`, `LIBRARY_ASSETS_URL`, `ALLOW_CUSTOM_CODE`, `ALLOW_THEME_PYTHON`, `TRUST_PROXY`, `API_PORT` |
 | MCP server | `SUPABASE_AUTH_URL` | `API_URL`, `MCP_URL`, `WEB_URL`, `MCP_PORT` |
 | Preview | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY`, `PREVIEW_SECRET` | `WEB_URL`, `PIPELINE_DIR`, `PREVIEW_PORT` |
-| Render worker | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `SECRETS_KEY`, `JOB_TIMEOUT_MINUTES`, `ALLOW_THEME_PYTHON` |
-| Web app, when it is built | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PREVIEW_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_PUBLISHABLE_KEY` | `MCP_URL`, `WEB_URL` |
+| Render worker | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `SECRETS_KEY`, `JOB_TIMEOUT_MINUTES`, `ALLOW_THEME_PYTHON` |
+| Web app, when it is built | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PREVIEW_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_PUBLISHABLE_KEY` | `MCP_URL`, `MCP_CONNECTION_NAME`, `WEB_URL`, `NEXT_PUBLIC_SIGN_UP_URL`, `NEXT_PUBLIC_SIGN_IN_METHOD` |
 
 - `WEB_URL`, `API_URL`, `MCP_URL` and `PREVIEW_URL` are the public addresses from step 3. The defaults are the
   localhost ones.
@@ -125,6 +131,18 @@ not read `.env` (the web app does, when the file is there).
   base64) is shared by the API and the workers: it seals the keys users store, such as their ElevenLabs key. Losing it
   loses those keys.
 - `TRUST_PROXY=true` only when the API sits behind a proxy that sets `X-Forwarded-For`.
+- Set `NEXT_PUBLIC_SIGN_UP_URL` only when sign-in uses a login project that belongs to another product, where accounts
+  have to be created through that product's own sign-up: "Create an account" on the sign-in page then links to that
+  address. Left empty, people create their account on the sign-in page.
+- Set `NEXT_PUBLIC_SIGN_IN_METHOD=code` only when that login project signs people in with a code sent by email, so its
+  accounts have no password: the sign-in page then asks for the email, emails a 6-digit code and never creates an
+  account. The login project's email template for sign-in ("Magic link or OTP" in Supabase) must send the code,
+  `{{ .Token }}`, and its code length must be 6 (Supabase's default). Left unset, people sign in with email and password.
+- Set `MCP_CONNECTION_NAME` to a name of your site's own, such as `videos-example` (letters, digits, `-` and `_`). It is
+  the name the connect command on the settings page gives the connection. Left empty it is `contentskills`, which is
+  also what this repository's agent files call the service on a person's own computer: an agent keeps one connection
+  per name, so anyone who runs your command inside a checkout would lose the local one there. Like `MCP_URL`, it is
+  read when the web app is built, and the build stops if the value could not name a connection.
 - Never set `NEXT_PUBLIC_LOCAL_TOKEN`. It belongs to the one-computer mode, where there are no accounts.
 - Keep `SUPABASE_DB_SECRET_KEY` and `SUPABASE_DB_POSTGRES_URL` out of the web app and out of anything a browser loads.
 

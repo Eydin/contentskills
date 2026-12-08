@@ -25,6 +25,12 @@ It runs on their own computer, in one window: no Docker, no account, nothing to 
    `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`; Linux `apt install ffmpeg`, Node from nodejs.org,
    uv from `curl -LsSf https://astral.sh/uv/install.sh | sh`. `npm run setup` checks them again and prints the exact
    line for anything still missing.
+   - On an Intel Mac (`uname -m` prints `x86_64`), do not install Homebrew: it no longer builds packages for Intel. Use
+     Node's macOS installer (or its official tarball), uv from the same `curl` line as Linux, and the static Intel
+     builds of `ffmpeg` and `ffprobe` from evermeet.cx (the macOS builds ffmpeg.org links to; they are two separate
+     downloads, and the pipeline needs both) in a folder on PATH, such as `~/.local/bin`. Before using them, check each
+     download against the `.sig` signature evermeet.cx publishes beside it: the signing key's fingerprint is
+     `20F6 EA3E 0CFD 6B4C 5344 7A73 476C 4B61 1A66 0874`.
 3. **Run `npm run setup`.** It is safe to run again and skips what is done. The first run downloads about 2.5 GB (the
    voice, the transcriber and the browser the videos are drawn with) and takes a while: tell the user it will, and that
    nothing is needed from them meanwhile. **Lite** (they say "lite", "small", or are short on disk space):
@@ -39,7 +45,12 @@ It runs on their own computer, in one window: no Docker, no account, nothing to 
    Claude Code `claude mcp add --transport http contentskills http://localhost:4100/mcp`; Codex
    `codex mcp add contentskills --url http://localhost:4100/mcp`; any other agent, add an MCP
    server (Streamable HTTP) at that address in its own settings, then reload. Check with `contentskills_whoami`.
-6. **Tell the user**: "It is ready. Open http://localhost:3000 to see your videos. Ask me for a video whenever you
+6. Call `contentskills_get_settings`. If `settings.me.name` is empty or still "Your Name", or
+   `settings.me.handle` is empty or still "yourhandle", ask what to save for each missing value. They can also give
+   a role or skip this step. If they give values, change those fields in `settings.me`, then pass `me`, `audio`,
+   `captions` and `voice` from `settings` as `own` to `contentskills_update_settings`, so their other preferences are
+   kept. Leave `style` out: it is not a setting, and the save is refused with it.
+7. **Tell the user**: "It is ready. Open http://localhost:3000 to see your videos. Ask me for a video whenever you
    like: 'make a 30-second video about …', or give me a clip of you talking."
 
 **"Open my studio" / "open my dashboard"**: if `http://localhost:3000` does not answer, run `npm start` in the
@@ -175,6 +186,10 @@ message that says what the limit is.
   and style into the pipeline's folders while it runs and the worker sweeps them out again. `npm start` and
   `npm run dev` bring the copy up to date (`scripts/pipeline-sync.mjs`); the worker image is built from the same folders.
 - **One job per worker at a time.** The pipeline keeps one folder per project name and uses every core.
+  On one computer (`npm start`) there are two such workers in the one process: a line for long jobs (a make, a cut) in
+  `.pipeline/` and a line for short ones (`isQuickKind` in `commands.ts`: the storyboard's pictures, a trim) in
+  `.pipeline-quick/`, a second copy with the installed tools linked. Two jobs never share a run folder, and a project
+  still has one job at a time, whichever line it is in (`handOff` sends its next job to the line it belongs to).
 - **The pipeline process gets a scrubbed environment** (`pipelineEnv`): never the database URL, the storage key or
   Redis. A key it needs (ElevenLabs) is added for the one job that uses it.
 - **What a job leaves behind is removed**: the project folder, a custom theme's folder, the settings and style

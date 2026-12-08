@@ -14,7 +14,9 @@ import {
 } from '@mantine/core';
 import { useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { env } from '@/lib/env';
 import { authClient } from '@/lib/supabase/browser';
+import { CodeSignIn } from './code-sign-in';
 
 type Mode = 'sign-in' | 'sign-up';
 
@@ -23,6 +25,11 @@ const safeNext = (next: string | null) => (next && /^\/(?![/\\])[^\\]*$/.test(ne
 
 export function LoginForm() {
   const next = safeNext(useSearchParams().get('next'));
+  // Fixed when the app is built: a deployment shows one of the two forms, never both.
+  return env.signInMethod === 'code' ? <CodeSignIn next={next} /> : <PasswordForm next={next} />;
+}
+
+function PasswordForm({ next }: { next: string }) {
   const [mode, setMode] = useState<Mode>('sign-in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -83,16 +90,21 @@ export function LoginForm() {
             </Button>
             <Text size="sm" ta="center">
               {signingIn ? 'New here? ' : 'Already have an account? '}
-              <Anchor
-                component="button"
-                type="button"
-                onClick={() => {
-                  setMode(signingIn ? 'sign-up' : 'sign-in');
-                  setError(null);
-                }}
-              >
-                {signingIn ? 'Create an account' : 'Sign in'}
-              </Anchor>
+              {signingIn && env.signUpUrl ? (
+                // A deployment whose accounts are made elsewhere sends people there; the form on this page is then never shown.
+                <Anchor href={env.signUpUrl}>Create an account</Anchor>
+              ) : (
+                <Anchor
+                  component="button"
+                  type="button"
+                  onClick={() => {
+                    setMode(signingIn ? 'sign-up' : 'sign-in');
+                    setError(null);
+                  }}
+                >
+                  {signingIn ? 'Create an account' : 'Sign in'}
+                </Anchor>
+              )}
             </Text>
           </Stack>
         </form>

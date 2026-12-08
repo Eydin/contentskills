@@ -138,7 +138,9 @@ describe('jobs', () => {
     if (!upload.ok) throw new Error(upload.error.message);
     h.storage.put(keyOf(upload.data.upload.url), 'mp4');
     await api.files.completeUpload({ params: { ...talk, id: upload.data.file.id } });
-    expect(await api.jobs.start({ params: talk, body: { kind: 'cut', raw: 'raw/take.mp4' } })).toMatchObject({ ok: true, data: { kind: 'cut' } });
+    // Sounds to remove are times and nothing else: they become an argument of the cut.
+    for (const sounds of ['--list', '12.3', '1-2;rm', '../1-2']) expect((await api.jobs.start({ params: talk, body: { kind: 'cut', raw: 'raw/take.mp4', sounds } })).status).toBe(400);
+    expect(await api.jobs.start({ params: talk, body: { kind: 'cut', raw: 'raw/take.mp4', sounds: '12.3-12.9,40-40.6' } })).toMatchObject({ ok: true, data: { kind: 'cut' } });
 
     // Once the cut and footage jobs have left their measurements, the storyboard checks clean.
     const project = await h.db.selectFrom('projects').select('id').where('name', '=', 'talk').executeTakeFirstOrThrow();
@@ -224,6 +226,23 @@ describe('jobs that stop without finishing', () => {
     expect(await api.jobs.start({ params: { name: 'sections' }, body: { kind: 'undo' } })).toMatchObject({ status: 409 });
     const listed = await api.jobs.list({ params: { name: 'sections' } });
     expect(listed.ok && listed.data.jobs.filter((job) => job.status === 'queued')).toHaveLength(3);
+    await h.db.updateTable('jobs').set({ status: 'failed' }).where('project_id', '=', id).execute();
+  });
+
+  it('lets the video be asked for while the scenes are still waiting to be drawn, and only once', async () => {
+    const name = 'sections';
+    const id = (await h.db.selectFrom('projects').select('id').where('name', '=', name).executeTakeFirstOrThrow()).id;
+    const drawing = await api.jobs.start({ params: { name }, body: { kind: 'frames', mode: 'scenes' } });
+    if (!drawing.ok) throw new Error(drawing.error.message);
+    const project = await api.projects.get({ params: { name } });
+    if (!project.ok) throw new Error(project.error.message);
+    const approved = await api.projects.approve({ params: { name }, body: { revision: project.data.revision } });
+    if (!approved.ok) throw new Error(approved.error.message);
+    const make = await api.jobs.start({ params: { name }, body: { kind: 'make' } });
+    expect(make).toMatchObject({ ok: true, data: { status: 'queued' } });
+    // a second video, or anything else, still waits for this one
+    expect(await api.jobs.start({ params: { name }, body: { kind: 'make' } })).toMatchObject({ status: 409 });
+    expect(await api.jobs.start({ params: { name }, body: { kind: 'frames', mode: 'scenes' } })).toMatchObject({ status: 409 });
     await h.db.updateTable('jobs').set({ status: 'failed' }).where('project_id', '=', id).execute();
   });
 

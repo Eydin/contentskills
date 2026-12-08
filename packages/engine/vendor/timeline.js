@@ -12,6 +12,21 @@
 // word timings are used instead.
 
 export const STATUSES = ['draft', 'usable', 'rejected'];
+/** Everything a shot's candidate may hold (buildTimeline reads these and nothing else). */
+const CANDIDATE_FIELDS = ['visual', 'overlay', 'background', 'effect', 'status'];
+/** The field a misspelt key was meant to be ("overlays", "Visual", "backgound"), or undefined. */
+function meant(key, fields) {
+  const a = key.toLowerCase(), distance = b => {
+    let row = Array.from({length: b.length + 1}, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row = next;
+    }
+    return row[b.length];
+  };
+  return fields.find(field => distance(field) <= 2);
+}
 /** The theme a storyboard uses when it does not name one ("theme": "horror"). */
 export const DEFAULT_THEME = 'editorial';
 /** Short name of a candidate for lists: its visual, and/or the full-frame background behind it. */
@@ -245,6 +260,11 @@ export function checkStoryboard(storyboard, library, sfx = null, libraryOf = nul
     if (shot.pick != null && !(Number.isInteger(shot.pick) && shot.pick >= 0 && shot.pick < shot.candidates.length)) problems.push(`${name}: "pick" must be the position of one of its candidates (0 is the first).`);
     shot.candidates.forEach((candidate, n) => {
       const label = `${name}, candidate ${n + 1}`;
+      // A key the renderer does not read is dropped without a word ("overlays" for "overlay"): say so here instead.
+      for (const key of Object.keys(candidate ?? {}).filter(key => !CANDIDATE_FIELDS.includes(key))) {
+        const near = meant(key, CANDIDATE_FIELDS);
+        problems.push(`${label}: "${key}" is not a candidate field, so it would not be drawn.${near ? ` Did you mean "${near}"?` : ''} A candidate has ${CANDIDATE_FIELDS.map(f => `"${f}"`).join(', ')}.`);
+      }
       if (candidate.status && !STATUSES.includes(candidate.status)) problems.push(`${label}: status must be one of ${STATUSES.join(', ')}.`);
       if (candidate.effect) {
         if (!library.effects.has(candidate.effect.name)) problems.push(`${label}: effect "${candidate.effect.name}" cannot be used in a storyboard. Options: ${[...library.effects].join(', ')}.`);
@@ -390,6 +410,17 @@ export function panesAt(storyboard, track, t, format = DEFAULT_FORMAT) {
   const panes = [pane(state, {radius: state.radius, shadow: state.shadow, border: state.border, k: 1, raw: false})];
   if (state.second) panes.push(pane(state.second, {radius: state.radius, shadow: state.shadow, border: state.border, k: state.second.k, raw: state.second.raw}));
   return {panes, backdrop: state.backdrop ?? 'blur', full: state.full, zoom};
+}
+/**
+ * What the combiner draws for the clip at time t: null where the clip simply fills the frame at its own size, otherwise
+ * {backdrop, full, panes} with rounded numbers. A pane's scale "s" folds in the storyboard's zooms and the layout's own
+ * "zoom", so a full-frame window that the layout zooms is drawn zoomed even when no storyboard zoom is running.
+ */
+export function windowsAt(storyboard, track, t, format = DEFAULT_FORMAT) {
+  const {panes, backdrop, full} = panesAt(storyboard, track, t, format), round = n => Math.round(n * 1000) / 1000;
+  if (full && panes[0].s <= 1.001) return null;
+  return {backdrop, full, panes: panes.map(p => ({x: round(p.x), y: round(p.y), width: round(p.width), height: round(p.height), rotate: round(p.rotate), radius: round(p.radius),
+    shadow: round(p.shadow), border: round(p.border), k: round(p.k), raw: p.raw, m: p.m.map(v => Math.round(v * 1e5) / 1e5)}))};
 }
 /** Where the face is in the finished frame at time t (0..1 of the frame), after zooms and layouts. */
 export function faceInFrame(storyboard, track, t, format = DEFAULT_FORMAT) {
